@@ -258,33 +258,46 @@
 
     <!-- Links -->
     <section class="panel links" id="links">
-      <!-- Metro map: the page's sections are stops on the magenta Quick Links line (a little tram rides it and
-           runs to whichever stop you point at); the repos are stops on the pink Open Source line, ending at All Repositories -->
-      <div class="metro">
-        <nav class="metro-line line-site" aria-labelledby="line-site-name">
-          <h2 class="metro-head"><span class="line-badge" aria-hidden="true">Q</span><span id="line-site-name">Quick Links</span><small>6 stops</small></h2>
-          <div class="metro-rail" data-metro-line>
-          <ol class="metro-track">
-            <li class="stop"><a href="#index"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Index</span></a></li>
-            <li class="stop"><a href="#skills"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Toolkit</span></a></li>
-            <li class="stop"><a href="#about"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">About</span></a></li>
-            <li class="stop"><a href="#build"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">What I Build</span></a></li>
-            <li class="stop"><a href="#work"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Work</span></a></li>
-            <li class="stop"><a href="#journey"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Journey</span></a></li>
-          </ol>
-          <span class="metro-tram" aria-hidden="true"><i></i><i></i></span>
-          </div>
-        </nav>
-        <div class="metro-line line-oss">
-          <h2 class="metro-head"><span class="line-badge" aria-hidden="true">O</span>Open Source<small>5 stops</small></h2>
-          <ol class="metro-track">
-            <li class="stop"><a href="https://github.com/vabxsen/Scoop" target="_blank" rel="noopener"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Scoop <span class="ext">↗</span></span></a><p class="link-note">On-device media downloads with a native Android interface. Built in the open, with contribution guidelines and release notes.</p></li>
-            <li class="stop"><a href="https://github.com/vabxsen/Advanced-Python-Roadmap-by-vabxsen" target="_blank" rel="noopener"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Python Roadmap <span class="ext">↗</span></span></a><p class="link-note">A shared learning path from Python fundamentals to advanced topics, for students and independent learners.</p></li>
-            <li class="stop"><a href="https://github.com/vabxsen/Doclee-demo-web" target="_blank" rel="noopener"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Doclee <span class="ext">↗</span></span></a><p class="link-note">A browser-first PDF toolkit. Explore the document pipeline, offline support, and client-side processing.</p></li>
-            <li class="stop"><a href="https://github.com/vabxsen/Zenode" target="_blank" rel="noopener"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">Zenode <span class="ext">↗</span></span></a><p class="link-note">A local-first Markdown knowledge base for Windows. MIT-licensed, with end-to-end tests and automated releases.</p></li>
-            <li class="stop is-terminus"><a href="https://github.com/vabxsen?tab=repositories" target="_blank" rel="noopener"><span class="stop-dot" aria-hidden="true"></span><span class="stop-name">All Repositories <span class="ext">↗</span></span></a></li>
-          </ol>
+      <!-- Open source: a big numbered index of repos. A row floods with its colour (--c) on hover or focus, and with a
+           mouse a tilted preview card (data-preview: a screenshot, or data-preview-text in big type) trails the pointer
+           (setupOssPreview in script.js). The navbar Menu already jumps to each section, so this only offers a way back up -->
+      <div class="oss">
+        <div class="oss-head">
+          <h2 class="label">Open Source</h2>
+          <a href="#index" class="chip">Back to top <span aria-hidden="true">↑</span></a>
         </div>
+        <ol class="oss-list">
+          <li><a class="oss-row" style="--c: var(--pink)" href="https://github.com/vabxsen/Scoop" target="_blank" rel="noopener" data-preview="assets/projects/scoop-home.jpg" data-preview-kind="phone">
+            <span class="oss-num" aria-hidden="true">01</span>
+            <span class="oss-name">Scoop</span>
+            <span class="oss-desc">On-device media downloads with a native Android interface</span>
+            <span class="oss-tag">Kotlin</span>
+            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
+          </a></li>
+          <li><a class="oss-row" style="--c: var(--yellow)" href="https://github.com/vabxsen/Advanced-Python-Roadmap-by-vabxsen" target="_blank" rel="noopener" data-preview-text="Python">
+            <span class="oss-num" aria-hidden="true">02</span>
+            <span class="oss-name">Python Roadmap</span>
+            <span class="oss-desc">A shared learning path from Python fundamentals to advanced topics</span>
+            <span class="oss-tag">Python</span>
+            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
+          </a></li>
+          <li><a class="oss-row" style="--c: var(--mint)" href="https://github.com/vabxsen/Doclee-demo-web" target="_blank" rel="noopener" data-preview="assets/projects/doclee.jpg" data-preview-kind="browser">
+            <span class="oss-num" aria-hidden="true">03</span>
+            <span class="oss-name">Doclee</span>
+            <span class="oss-desc">A browser-first PDF toolkit with offline support and client-side processing</span>
+            <span class="oss-tag">React</span>
+            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
+          </a></li>
+          <li><a class="oss-row" style="--c: var(--orange)" href="https://github.com/vabxsen/Zenode" target="_blank" rel="noopener" data-preview="assets/projects/zenode.png" data-preview-kind="icon">
+            <span class="oss-num" aria-hidden="true">04</span>
+            <span class="oss-name">Zenode</span>
+            <span class="oss-desc">A local-first Markdown knowledge base for Windows</span>
+            <span class="oss-tag">Electron</span>
+            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
+          </a></li>
+        </ol>
+        <a class="oss-all" href="https://github.com/vabxsen?tab=repositories" target="_blank" rel="noopener">All repositories on GitHub <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
+        <div class="oss-preview" data-oss-preview aria-hidden="true"><div class="oss-preview-card"></div></div>
       </div>
       <!-- Big scrolling social links. The second set is a copy that only keeps the loop seamless -->
       <nav class="marquee big-links" aria-label="Social links">
@@ -293,11 +306,11 @@
       </nav>
       <div class="hi">
         <div class="hi-left">
-          <div class="step">
+          <div class="hi-item">
             <h2>Email</h2>
             <button type="button" class="copy" data-copy="cheeseburst06@gmail.com"><span class="plane" aria-hidden="true">✈</span> cheeseburst06@gmail.com</button>
           </div>
-          <div class="step">
+          <div class="hi-item">
             <h2>GitHub</h2>
             <a class="copy" href="https://github.com/vabxsen" target="_blank" rel="noopener"><span class="plane" aria-hidden="true">✈</span> github.com/vabxsen</a>
           </div>
