@@ -536,7 +536,10 @@
   const DOT_INTRO_MS = 1400;
   const DOT_MAX = 0.44; // biggest dot radius, as a share of a cell (0.5 would touch its neighbours)
   // The scroll through the About scene, from 0 (stage just pinned) to 1 (about to let go), is shared out like this:
-  const EYE_DARK = 0.12; // 0 → this: the white around the card fades to black
+  // Before that, as the scene scrolls up into view, the stage fades in from nothing, its black background and the
+  // portrait together, so the white turns black as the face appears: fully see-through while the scene's top is this
+  // share of the screen's height below the top, solid once the stage pins
+  const EYE_FADE_IN = 0.7;
   const EYE_GROW = 0.22; // 0 → this: the tilted portrait card grows into a full black screen and straightens
   const EYE_ZOOM = [0.16, 0.8]; // the dive into one dot, until it covers the screen white
   const EYE_LINE = [0.78, 0.9]; // the line fades in over the white; the rest of the scroll holds it
@@ -663,10 +666,12 @@
         navGap = still ? 0 : parseFloat(getComputedStyle(stage).getPropertyValue("--nav")) || 0;
       };
 
-      // 0 while the stage is just pinned, 1 as it's about to scroll away
+      // 0 while the stage is just pinned, 1 as it's about to scroll away. On the way in it also fades the stage in
+      // (scrolling back up fades it out again); after the scene it stays solid
       const measure = () => {
         if (still) return 0;
         const box = scene.getBoundingClientRect();
+        wrap.style.opacity = clamp01(1 - (box.top - stickTop) / (innerHeight * EYE_FADE_IN)).toFixed(3);
         return clamp01((stickTop - box.top) / (box.height - stage.offsetHeight || 1));
       };
 
@@ -692,10 +697,9 @@
           return;
         }
 
-        // The white around the card fades to black as the scene starts
-        const dark = still ? 0 : smoothstep(clamp01(progress / EYE_DARK));
-        if (dark > 0) {
-          ctx.fillStyle = `rgba(0, 0, 0, ${dark})`;
+        // The stage's black background (it fades in with the whole canvas, as the scene scrolls into view)
+        if (!still) {
+          ctx.fillStyle = "#000";
           ctx.fillRect(0, 0, W, H);
         }
 
@@ -787,7 +791,7 @@
       // Scrolling drives the grow and the dive. Off screen the progress sits at 0 or 1, so nothing redraws
       if (!still) {
         window.addEventListener("scroll", () => {
-          const next = measure();
+          const next = measure(); // also sets the stage's fade-in
           if (next !== progress) { progress = next; kick(); }
         }, { passive: true });
       }
