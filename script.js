@@ -1552,45 +1552,68 @@
     }).observe(tag);
   }
 
-  /* ---------- Footer metro map: the tram rides the Quick Links line ---------- */
-  // It hops one stop every couple of seconds while the map is on screen (back and forth, end to end), and runs
-  // straight to any stop you hover or tab to. With motion paused or reduced it just waits at the stop you point at
-  function setupMetro() {
-    const rail = document.querySelector("[data-metro-line]");
-    if (!rail) return;
-    const stops = [...rail.querySelectorAll(".stop")];
-    const tram = rail.querySelector(".metro-tram");
-    let at = 0, dir = 1, holding = false, onScreen = false, timer = 0;
-    const place = (i) => {
-      stops[at].classList.remove("is-here");
-      at = i;
-      stops[at].classList.add("is-here");
-      const dot = stops[at].querySelector(".stop-dot").getBoundingClientRect();
-      const box = rail.getBoundingClientRect();
-      tram.style.setProperty("--x", `${dot.left + dot.width / 2 - box.left}px`);
-      tram.style.setProperty("--y", `${dot.top + dot.height / 2 - box.top}px`);
+  /* ---------- Open source index: a preview card trails the pointer ---------- */
+  // With a mouse, hovering a repo row shows its screenshot (data-preview) or its name in big type (data-preview-text)
+  // on a tilted card in the row's colour that follows the pointer, flipping to the pointer's left near the right edge.
+  // Tabbing to a row parks the card just past its name. Touch screens skip it: there's no pointer to follow.
+  // With motion paused or reduced, the card moves without easing
+  function setupOssPreview() {
+    const box = document.querySelector(".oss");
+    const preview = document.querySelector("[data-oss-preview]");
+    if (!box || !preview || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const card = preview.firstElementChild;
+    const list = box.querySelector(".oss-list");
+    const rows = [...list.querySelectorAll(".oss-row")];
+    // Each row's picture is made once, so moving between rows never waits on an image
+    const faces = new Map(rows.map((row) => {
+      if (!row.dataset.preview) return [row, el("span", "oss-preview-text", row.dataset.previewText || "")];
+      const img = new Image();
+      img.src = row.dataset.preview;
+      img.alt = "";
+      img.decoding = "async";
+      return [row, img];
+    }));
+    const smooth = hasGsap && !reduceMotion;
+    const toX = smooth ? gsap.quickTo(preview, "x", { duration: 0.45, ease: "power3" }) : null;
+    const toY = smooth ? gsap.quickTo(preview, "y", { duration: 0.45, ease: "power3" }) : null;
+    let current = null;
+    // jump: place the card straight there (when it first appears), instead of easing over from its last spot
+    const moveTo = (clientX, clientY, jump) => {
+      const r = box.getBoundingClientRect();
+      const x = clientX - r.left, y = clientY - r.top;
+      preview.classList.toggle("is-flip", x > box.clientWidth - 380);
+      if (!smooth) { preview.style.transform = `translate(${x}px, ${y}px)`; return; }
+      if (jump || motionPaused) { toX(x, x); toY(y, y); } else { toX(x); toY(y); }
     };
-    const hop = () => {
-      if (!onScreen || holding || motionPaused || reduceMotion) return;
-      if (at + dir < 0 || at + dir >= stops.length) dir = -dir;
-      place(at + dir);
+    const show = (row) => {
+      if (row === current) return;
+      current = row;
+      preview.dataset.kind = row.dataset.previewKind || "text";
+      preview.style.setProperty("--c", row.style.getPropertyValue("--c"));
+      card.style.setProperty("--tilt", `${rows.indexOf(row) % 2 ? 5 : -5}deg`);
+      card.replaceChildren(faces.get(row));
+      preview.classList.add("is-on");
     };
-    stops.forEach((stop, i) => {
-      const go = () => { holding = true; place(i); };
-      const leave = () => { holding = false; };
-      stop.addEventListener("mouseenter", go);
-      stop.addEventListener("mouseleave", leave);
-      stop.addEventListener("focusin", go);
-      stop.addEventListener("focusout", leave);
+    const hide = () => { current = null; preview.classList.remove("is-on"); };
+    list.addEventListener("pointermove", (e) => {
+      const row = e.target.closest(".oss-row");
+      if (!row) return;
+      const appearing = !current;
+      show(row);
+      moveTo(e.clientX, e.clientY, appearing);
     });
-    place(0);
-    window.addEventListener("resize", () => place(at));
-    if (!("IntersectionObserver" in window)) return;
-    new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting;
-      clearInterval(timer);
-      if (onScreen) { place(at); timer = setInterval(hop, 1800); } // re-measure: fonts or layout may have shifted
-    }).observe(rail);
+    list.addEventListener("pointerleave", hide);
+    list.addEventListener("focusin", (e) => {
+      const row = e.target.closest(".oss-row");
+      if (!row || !row.matches(":focus-visible")) return; // a mouse click focuses too; the pointer already leads then
+      const appearing = !current;
+      show(row);
+      const name = row.querySelector(".oss-name").getBoundingClientRect();
+      moveTo(name.right + 24, name.top + name.height / 2, appearing);
+    });
+    list.addEventListener("focusout", (e) => { if (!list.contains(e.relatedTarget)) hide(); });
+    // Scrolling slides the rows out from under a still pointer, so the card waits for the pointer to move again
+    window.addEventListener("scroll", () => { if (current && !list.contains(document.activeElement)) hide(); }, { passive: true });
   }
 
   /* ---------- Pause / play all motion ---------- */
@@ -2094,7 +2117,7 @@
   setupWorkFilter();
   setupBigLinks();
   setupMotionToggle();
-  setupMetro(); // after setupMotionToggle, which sets motionPaused
+  setupOssPreview();
   setupIdeaRoll();
   setupMusic();
   setupPhoneControls();
