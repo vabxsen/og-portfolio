@@ -225,17 +225,19 @@ body.is-loading .hero-work-label, .hero.is-building .hero-work-label { opacity: 
 /* ============ About ============ */
 /* flow-root keeps the stats strip's bottom margin inside the panel instead of leaking out as a gap */
 .thinking { --nav: 82px; border-radius: 40px; display: flow-root; }
-/* Into the eye: the scene is taller than the screen and its stage sticks under the navbar while you scroll through
-   it, so the extra height (160 screen-heights' worth, in %) is how long the zoom lasts. script.js turns how far
-   through the scene you are into the zoom. svh keeps phones from jumping as their address bar hides. */
-.eye-scene { height: calc(100vh - var(--nav) + 160vh); height: calc(100svh - var(--nav) + 160svh); }
-.eye-stage { position: sticky; top: var(--nav); height: calc(100vh - var(--nav)); height: calc(100svh - var(--nav)); overflow: hidden; }
+/* Into the eye: the scene is taller than the screen and its stage sticks to the screen while you scroll through it,
+   so the extra height (160 screen-heights' worth) is how long the zoom lasts. script.js turns how far through the
+   scene you are into the zoom. The stage reaches up behind the navbar, so when its background turns black the black
+   runs right up behind the navbar too; the portrait and the line centre in the space below it (--nav).
+   svh keeps phones from jumping as their address bar hides. */
+.eye-scene { height: 260vh; height: 260svh; }
+.eye-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 /* The canvas covers the whole stage and draws the portrait's black card itself, so the card can grow and the view
    can dive into it */
 .dots-wrap { position: absolute; inset: 0; }
 .dots-wrap canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
 /* The line that appears inside the white dot. script.js fades it in near the end of the zoom */
-.eye-line { position: absolute; top: 50%; left: var(--pad); right: var(--pad); font-weight: 300; font-size: clamp(44px, 7.4vw, 128px); line-height: .95; letter-spacing: -0.055em; text-align: center; text-wrap: balance; transform: translateY(-50%); pointer-events: none; }
+.eye-line { position: absolute; top: calc(50% + var(--nav) / 2); left: var(--pad); right: var(--pad); font-weight: 300; font-size: clamp(44px, 7.4vw, 128px); line-height: .95; letter-spacing: -0.055em; text-align: center; text-wrap: balance; transform: translateY(-50%); pointer-events: none; }
 .eye-line .serif { letter-spacing: -0.02em; }
 /* Reduced motion, or no portrait map: no pinned zoom, just the tilted portrait card with the line under it */
 .eye-scene.is-still { height: auto; padding: var(--pad) var(--pad) var(--space-xl); }

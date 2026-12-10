@@ -593,6 +593,7 @@
   const DOT_INTRO_MS = 1400;
   const DOT_MAX = 0.44; // biggest dot radius, as a share of a cell (0.5 would touch its neighbours)
   // The scroll through the About scene, from 0 (stage just pinned) to 1 (about to let go), is shared out like this:
+  const EYE_DARK = 0.12; // 0 → this: the white around the card fades to black
   const EYE_GROW = 0.22; // 0 → this: the tilted portrait card grows into a full black screen and straightens
   const EYE_ZOOM = [0.16, 0.8]; // the dive into one dot, until it covers the screen white
   const EYE_LINE = [0.78, 0.9]; // the line fades in over the white; the rest of the scroll holds it
@@ -699,6 +700,7 @@
 
       let size = { w: 0, h: 0 };
       let stickTop = 0;
+      let navGap = 0; // the navbar floats over the top of the stage: the portrait centres in the space below it
       let progress = 0; // how far through the scene the scroll is, 0..1
       let pointer = null;
       let introStart = 0;
@@ -715,9 +717,10 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         size = { w: box.width, h: box.height };
         stickTop = parseFloat(getComputedStyle(stage).top) || 0;
+        navGap = still ? 0 : parseFloat(getComputedStyle(stage).getPropertyValue("--nav")) || 0;
       };
 
-      // 0 while the stage is just pinned under the navbar, 1 as it's about to scroll away
+      // 0 while the stage is just pinned, 1 as it's about to scroll away
       const measure = () => {
         if (still) return 0;
         const box = scene.getBoundingClientRect();
@@ -746,29 +749,39 @@
           return;
         }
 
-        // The card grows from a tilted 4:5 card into the whole stage. Reduced motion: the canvas is the card (CSS)
+        // The white around the card fades to black as the scene starts
+        const dark = still ? 0 : smoothstep(clamp01(progress / EYE_DARK));
+        if (dark > 0) {
+          ctx.fillStyle = `rgba(0, 0, 0, ${dark})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // The card grows from a tilted 4:5 card, centred below the navbar, into the whole stage (edge by edge, as
+        // its middle sits lower than the stage's). Reduced motion: the canvas is the card (CSS)
         const grown = still ? 1 : smoothstep(clamp01(progress / EYE_GROW));
-        const restW = Math.min(420, W * 0.8, H * 0.78 * cols / rows);
-        const cardW = still ? W : lerp(restW, W, grown);
-        const cardH = still ? H : lerp(restW * rows / cols, H, grown);
+        const cx = W / 2, cy = (H + navGap) / 2;
+        const restW = Math.min(420, W * 0.8, (H - navGap) * 0.78 * cols / rows);
+        const restH = restW * rows / cols;
+        const left = lerp(-restW / 2, -cx, grown), right = lerp(restW / 2, W - cx, grown);
+        const top = lerp(-restH / 2, -cy, grown), bottom = lerp(restH / 2, H - cy, grown);
         const tilt = (still ? 0 : lerp(EYE_TILT, 0, grown)) * Math.PI / 180;
-        // Cell size: the portrait fills the card at rest, and fits inside the full stage
-        const fullCell = Math.min(W / cols, H / rows);
-        const cell = still ? fullCell : lerp(restW / cols, fullCell, grown);
+        // Cell size: the portrait fills the card at rest, and fits in the stage below the navbar
+        const fullCell = Math.min(W / cols, (H - navGap) / rows);
+        const cell = lerp(restW / cols, fullCell, grown);
         // The dive is exponential, so each bit of scroll magnifies by the same amount, and stops once the target
         // dot is wide enough to cover the stage's farthest corner. The target slides to the middle on the way in
-        const reach = Math.hypot(W, H) / 2;
+        const reach = Math.hypot(cx, cy);
         const zoom = Math.pow(Math.max(1, (reach * 1.08) / (target.r * fullCell)), smoothstep(zoomed));
         const centre = 1 - smoothstep(clamp01(zoomed * 1.5));
         const ox = target.x * cell * centre, oy = target.y * cell * centre;
         const scale = cell * zoom;
 
         ctx.save();
-        ctx.translate(W / 2, H / 2);
+        ctx.translate(cx, cy);
         ctx.rotate(tilt);
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, still ? 0 : lerp(EYE_RADIUS, 0, grown));
-        else ctx.rect(-cardW / 2, -cardH / 2, cardW, cardH);
+        if (ctx.roundRect) ctx.roundRect(left, top, right - left, bottom - top, still ? 0 : lerp(EYE_RADIUS, 0, grown));
+        else ctx.rect(left, top, right - left, bottom - top);
         ctx.fillStyle = "#000";
         ctx.fill();
         ctx.clip();
@@ -777,7 +790,7 @@
         const push = 1 - clamp01(zoomed * 4);
         let px = 0, py = 0;
         if (pointer && push > 0) {
-          const dx = pointer.x - W / 2, dy = pointer.y - H / 2, cos = Math.cos(-tilt), sin = Math.sin(-tilt);
+          const dx = pointer.x - cx, dy = pointer.y - cy, cos = Math.cos(-tilt), sin = Math.sin(-tilt);
           px = dx * cos - dy * sin;
           py = dx * sin + dy * cos;
         }
