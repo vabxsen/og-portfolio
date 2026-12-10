@@ -468,78 +468,6 @@
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   }
 
-  /* ---------- About: fact stickers beside the text (the portrait stays untouched) ---------- */
-  const FACT_TILTS = [-6, 4, -3, 7, -5, 3];
-
-  function renderFactStickers() {
-    const list = document.querySelector("[data-fact-stickers]");
-    if (!list || !SITE.aboutStickers) return;
-    const fill = (text) => text.replace("{projects}", SITE.projects.length).replace("{tools}", SITE.tools.length);
-    SITE.aboutStickers.forEach((s, i) => {
-      const shape = s.shape || "pill";
-      const item = el("li", `fact fact-${shape}`);
-      const text = fill(s.text);
-      const project = s.open ? SITE.projects.findIndex((p) => p.name === s.open) : -1;
-      let face;
-      if (project >= 0) face = openProjectButton(text, project, "fact-face");
-      else if (s.href) { face = el("a", "fact-face", text); face.href = s.href; }
-      else face = el("span", "fact-face", text);
-      face.style.setProperty("--r", `${FACT_TILTS[i % FACT_TILTS.length]}deg`);
-      const color = s.color || "yellow";
-      // The scalloped one is drawn like the Journey and Say hi stickers; the rest are plain colour
-      if (shape === "scallop") face.style.backgroundImage = scallopBackground(getComputedStyle(document.documentElement).getPropertyValue(`--${color}`).trim() || "#ffade4");
-      else face.style.background = `var(--${color})`;
-      item.appendChild(face);
-      list.appendChild(item);
-    });
-  }
-
-  // They slap on one by one when the About text scrolls into view; on a mouse they can be dragged around the text column
-  function setupFactStickers() {
-    const list = document.querySelector("[data-fact-stickers]");
-    if (!list || !list.children.length || !hasGsap) return;
-    const items = [...list.children];
-    // Dragging starts only once they've landed: the drag bounds would otherwise shove the still-enlarged stickers sideways
-    const enableDrag = () => {
-      if (typeof Draggable === "undefined" || !window.matchMedia("(pointer: fine)").matches) return;
-      Draggable.create(items, { type: "x,y", bounds: list.closest(".texts"), zIndexBoost: true });
-    };
-    if (reduceMotion || !("IntersectionObserver" in window)) { enableDrag(); return; }
-    gsap.set(items, { opacity: 0, scale: 1.5 });
-    const seen = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      seen.disconnect();
-      gsap.to(items, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(2.6)", stagger: 0.09, onComplete: enableDrag });
-    }, { threshold: 0.4 });
-    seen.observe(list);
-  }
-
-  // The kicker's verbs: stickers that slap on one after another the first time the line comes into view. With a
-  // mouse you can tug one about; let go and it springs back into the sentence
-  function setupVerbStickers() {
-    const line = document.querySelector("[data-verb-stickers]");
-    if (!line || !hasGsap) return;
-    const verbs = [...line.querySelectorAll(".verb")];
-    verbs.forEach((verb) => gsap.set(verb, { rotation: parseFloat(verb.style.getPropertyValue("--r")) || 0 }));
-    const enableDrag = () => {
-      if (typeof Draggable === "undefined" || !window.matchMedia("(pointer: fine)").matches) return;
-      Draggable.create(verbs, {
-        type: "x,y",
-        zIndexBoost: true,
-        onPress() { gsap.to(this.target, { scale: 1.12, duration: 0.2 }); },
-        onRelease() { gsap.to(this.target, { x: 0, y: 0, scale: 1, duration: 0.9, ease: "elastic.out(1, 0.45)" }); },
-      });
-    };
-    if (reduceMotion || !("IntersectionObserver" in window)) { enableDrag(); return; }
-    gsap.set(verbs, { opacity: 0, scale: 1.6 });
-    const seen = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      seen.disconnect();
-      gsap.to(verbs, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(2.6)", stagger: 0.22, onComplete: enableDrag });
-    }, { threshold: 0.8 });
-    seen.observe(line);
-  }
-
   function renderSayHi() {
     document.querySelector("[data-say-hi]").style.backgroundImage = scallopBackground("#fff570");
   }
@@ -659,11 +587,20 @@
     }, BLINK_MS);
   }
 
-  /* ---------- Dot-matrix portrait (About) ---------- */
+  /* ---------- Dot-matrix portrait (About): "Into the eye" ---------- */
   const DOT_PUSH_RADIUS = 90; // px around the cursor that dots react to
   const DOT_PUSH = 16; // max px a dot is pushed outward
   const DOT_INTRO_MS = 1400;
   const DOT_MAX = 0.44; // biggest dot radius, as a share of a cell (0.5 would touch its neighbours)
+  // The scroll through the About scene, from 0 (stage just pinned) to 1 (about to let go), is shared out like this:
+  const EYE_GROW = 0.22; // 0 → this: the tilted portrait card grows into a full black screen and straightens
+  const EYE_ZOOM = [0.16, 0.8]; // the dive into one dot, until it covers the screen white
+  const EYE_LINE = [0.78, 0.9]; // the line fades in over the white; the rest of the scroll holds it
+  const EYE_TILT = -3; // degrees the card leans at rest
+  const EYE_RADIUS = 32; // the card's corner radius
+  const EYE_PULL = 0.03; // picking the dot to dive into: how much each cell away from SITE.about.eye counts against its size
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const smoothstep = (v) => v * v * (3 - 2 * v);
 
   // Unsharp mask on the brightness grid: pushes each cell away from the average of its 3×3 neighbourhood, so
   // edges (eyes, nose, jaw, hairline) read more clearly in dots. `amount` 0 leaves it as is
@@ -712,10 +649,15 @@
   }
 
   function setupDotPortrait() {
+    const scene = document.querySelector("[data-eye-scene]");
     const wrap = document.querySelector("[data-dots-wrap]");
     const canvas = wrap.querySelector("[data-dots]");
+    const line = document.querySelector("[data-eye-line]");
     const map = SITE.about && SITE.about.map;
-    if (!map) { wrap.remove(); return; }
+    // No portrait map: just the line. The zoom is motion you scroll through, so visitors who asked for less motion
+    // get the portrait holding still with the line under it
+    if (!map) { wrap.remove(); scene.classList.add("is-still"); return; }
+    if (reduceMotion) scene.classList.add("is-still");
     start(mapToCanvas(map));
 
     // Turns the published brightness map (not the photo itself) into a canvas the sampler can read
@@ -732,50 +674,125 @@
 
     function start(source) {
       const ctx = canvas.getContext("2d");
-      let dots = [];
-      let size = { w: 0, h: 0, cell: 0 };
+      const still = scene.classList.contains("is-still");
+      const stage = scene.querySelector(".eye-stage");
+      if (!still) line.style.opacity = 0; // the first draw places it
+      // The portrait is sampled once, at the card's 4:5 shape. Dots are kept in cell units from the portrait's
+      // centre, so draw() can scale them to whatever size the card is, or dive into one of them
+      const cols = SITE.about.columns || 52;
+      const rows = Math.round(cols * 5 / 4);
+      const lum = sharpen(sampleBrightness(source, cols, rows, SITE.about.zoom || 1, SITE.about.focus || [0.5, 0.5]), cols, rows, SITE.about.sharpen ?? 0.6);
+      const dots = [];
+      lum.forEach((v, i) => {
+        // gamma < 1 lifts mid-tones so eyes, beard and hair edges keep some dots. The biggest dot is a bit under
+        // half a cell, so even the brightest neighbours keep a gap instead of merging into a white blob
+        const r = Math.pow(v, SITE.about.gamma || 0.8) * (SITE.about.dot || DOT_MAX);
+        if (r < 0.06) return; // skip near-black cells: keeps the background clean
+        const col = i % cols, row = Math.floor(i / cols);
+        dots.push({ x: col + 0.5 - cols / 2, y: row + 0.5 - rows / 2, r, ox: 0, oy: 0, s: 1, row: row / rows });
+      });
+      // The dot the zoom dives into: a big (bright) one close to SITE.about.eye. Of equally bright ones, the closest
+      const eye = SITE.about.eye || [0.31, 0.465];
+      const ex = (eye[0] - 0.5) * cols, ey = (eye[1] - 0.5) * rows;
+      const score = (d) => d.r - Math.hypot(d.x - ex, d.y - ey) * EYE_PULL;
+      const target = dots.reduce((best, d) => (score(d) > score(best) ? d : best));
+
+      let size = { w: 0, h: 0 };
+      let stickTop = 0;
+      let progress = 0; // how far through the scene the scroll is, 0..1
       let pointer = null;
       let introStart = 0;
       let frame = 0;
 
-      const build = () => {
+      const resize = () => {
         const box = wrap.getBoundingClientRect();
-        // Laid out at zero size (e.g. loaded in a hidden frame): there's nothing to sample yet, and throwing here
-        // would stop the rest of the page's setup, intro included. A later resize builds it.
+        // Laid out at zero size (e.g. loaded in a hidden frame): there's nothing to draw on yet, and throwing here
+        // would stop the rest of the page's setup, intro included. A later resize sizes it.
         if (!box.width || !box.height) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.round(box.width * dpr);
         canvas.height = Math.round(box.height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const cols = SITE.about.columns || 52;
-        const cell = box.width / cols;
-        const rows = Math.round(box.height / cell);
-        const lum = sharpen(sampleBrightness(source, cols, rows, SITE.about.zoom || 1, SITE.about.focus || [0.5, 0.5]), cols, rows, SITE.about.sharpen ?? 0.6);
-        size = { w: box.width, h: box.height, cell };
-        dots = [];
-        lum.forEach((v, i) => {
-          // gamma < 1 lifts mid-tones so eyes, beard and hair edges keep some dots. The biggest dot is a bit under
-          // half a cell, so even the brightest neighbours keep a gap instead of merging into a white blob
-          const r = Math.pow(v, SITE.about.gamma || 0.8) * cell * (SITE.about.dot || DOT_MAX);
-          if (r < cell * 0.06) return; // skip near-black cells: keeps the background clean
-          dots.push({ x: (i % cols + 0.5) * cell, y: (Math.floor(i / cols) + 0.5) * cell, r, ox: 0, oy: 0, s: 1, row: Math.floor(i / cols) / rows });
-        });
+        size = { w: box.width, h: box.height };
+        stickTop = parseFloat(getComputedStyle(stage).top) || 0;
+      };
+
+      // 0 while the stage is just pinned under the navbar, 1 as it's about to scroll away
+      const measure = () => {
+        if (still) return 0;
+        const box = scene.getBoundingClientRect();
+        return clamp01((stickTop - box.top) / (box.height - stage.offsetHeight || 1));
       };
 
       const draw = (now) => {
-        ctx.clearRect(0, 0, size.w, size.h);
-        const intro = reduceMotion ? 1 : Math.min(1, (now - introStart) / DOT_INTRO_MS);
+        frame = 0;
+        const { w: W, h: H } = size;
+        if (!W || !dots.length) return;
+        ctx.clearRect(0, 0, W, H);
+        const intro = reduceMotion ? 1 : clamp01((now - introStart) / DOT_INTRO_MS);
         let moving = intro < 1;
+
+        // The line fades in (and rises a little) over the white at the end
+        if (!still) {
+          const shown = smoothstep(clamp01((progress - EYE_LINE[0]) / (EYE_LINE[1] - EYE_LINE[0])));
+          line.style.opacity = shown;
+          line.style.transform = `translateY(calc(-50% + ${((1 - shown) * 32).toFixed(1)}px))`;
+        }
+        const zoomed = still ? 0 : clamp01((progress - EYE_ZOOM[0]) / (EYE_ZOOM[1] - EYE_ZOOM[0]));
+        // The dot has swallowed the screen: plain white, which runs on into the white panel below
+        if (zoomed >= 1) {
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, W, H);
+          return;
+        }
+
+        // The card grows from a tilted 4:5 card into the whole stage. Reduced motion: the canvas is the card (CSS)
+        const grown = still ? 1 : smoothstep(clamp01(progress / EYE_GROW));
+        const restW = Math.min(420, W * 0.8, H * 0.78 * cols / rows);
+        const cardW = still ? W : lerp(restW, W, grown);
+        const cardH = still ? H : lerp(restW * rows / cols, H, grown);
+        const tilt = (still ? 0 : lerp(EYE_TILT, 0, grown)) * Math.PI / 180;
+        // Cell size: the portrait fills the card at rest, and fits inside the full stage
+        const fullCell = Math.min(W / cols, H / rows);
+        const cell = still ? fullCell : lerp(restW / cols, fullCell, grown);
+        // The dive is exponential, so each bit of scroll magnifies by the same amount, and stops once the target
+        // dot is wide enough to cover the stage's farthest corner. The target slides to the middle on the way in
+        const reach = Math.hypot(W, H) / 2;
+        const zoom = Math.pow(Math.max(1, (reach * 1.08) / (target.r * fullCell)), smoothstep(zoomed));
+        const centre = 1 - smoothstep(clamp01(zoomed * 1.5));
+        const ox = target.x * cell * centre, oy = target.y * cell * centre;
+        const scale = cell * zoom;
+
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(tilt);
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, still ? 0 : lerp(EYE_RADIUS, 0, grown));
+        else ctx.rect(-cardW / 2, -cardH / 2, cardW, cardH);
+        ctx.fillStyle = "#000";
+        ctx.fill();
+        ctx.clip();
+
+        // The cursor's swell, in the card's own (tilted) frame. It lets go as the dive starts
+        const push = 1 - clamp01(zoomed * 4);
+        let px = 0, py = 0;
+        if (pointer && push > 0) {
+          const dx = pointer.x - W / 2, dy = pointer.y - H / 2, cos = Math.cos(-tilt), sin = Math.sin(-tilt);
+          px = dx * cos - dy * sin;
+          py = dx * sin + dy * cos;
+        }
+
         ctx.fillStyle = "#fff";
         ctx.beginPath();
         for (const d of dots) {
+          const x = ox + (d.x - target.x) * scale;
+          const y = oy + (d.y - target.y) * scale;
           let tx = 0, ty = 0, ts = 1;
-          if (pointer) {
-            const dx = d.x - pointer.x;
-            const dy = d.y - pointer.y;
+          if (pointer && push > 0) {
+            const dx = x - px, dy = y - py;
             const dist = Math.hypot(dx, dy);
             if (dist < DOT_PUSH_RADIUS) {
-              const f = Math.pow(1 - dist / DOT_PUSH_RADIUS, 2);
+              const f = Math.pow(1 - dist / DOT_PUSH_RADIUS, 2) * push;
               tx = (dx / (dist || 1)) * f * DOT_PUSH;
               ty = (dy / (dist || 1)) * f * DOT_PUSH;
               ts = 1 + f * 0.6;
@@ -787,18 +804,22 @@
           if (Math.abs(tx - d.ox) > 0.1 || Math.abs(ty - d.oy) > 0.1 || Math.abs(ts - d.s) > 0.01) moving = true;
           else { d.ox = tx; d.oy = ty; d.s = ts; } // snap the last sub-pixel so the loop can stop
           // Intro: dots ripple in from the top
-          const grow = Math.min(1, Math.max(0, intro * 1.6 - d.row * 0.6));
-          const r = d.r * d.s * (1 - Math.pow(1 - grow, 3));
+          const grow = clamp01(intro * 1.6 - d.row * 0.6);
+          const r = d.r * scale * d.s * (1 - Math.pow(1 - grow, 3));
           if (r <= 0.2) continue;
-          ctx.moveTo(d.x + d.ox + r, d.y + d.oy);
-          ctx.arc(d.x + d.ox, d.y + d.oy, r, 0, Math.PI * 2);
+          const cx = x + d.ox, cy = y + d.oy;
+          if (Math.hypot(cx, cy) - r > reach) continue; // off the stage: most of them, deep in the dive
+          ctx.moveTo(cx + r, cy);
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
         }
         ctx.fill();
-        frame = moving || pointer ? requestAnimationFrame(draw) : 0;
+        ctx.restore();
+        if (moving || pointer) kick();
       };
       const kick = () => { if (!frame) frame = requestAnimationFrame(draw); };
 
-      build();
+      resize();
+      progress = measure();
       // Start the ripple-in the first time the portrait scrolls into view
       new IntersectionObserver(([entry], obs) => {
         if (!entry.isIntersecting) return;
@@ -806,6 +827,14 @@
         kick();
         obs.disconnect();
       }, { threshold: 0.25 }).observe(wrap);
+
+      // Scrolling drives the grow and the dive. Off screen the progress sits at 0 or 1, so nothing redraws
+      if (!still) {
+        window.addEventListener("scroll", () => {
+          const next = measure();
+          if (next !== progress) { progress = next; kick(); }
+        }, { passive: true });
+      }
 
       canvas.addEventListener("pointermove", (e) => {
         const r = canvas.getBoundingClientRect();
@@ -817,7 +846,7 @@
       let resizeTimer = 0;
       window.addEventListener("resize", () => {
         clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => { build(); introStart = performance.now() - DOT_INTRO_MS; kick(); }, 150);
+        resizeTimer = setTimeout(() => { resize(); progress = measure(); introStart = performance.now() - DOT_INTRO_MS; kick(); }, 150);
       });
     }
   }
@@ -1461,53 +1490,6 @@
     });
   }
 
-  /* ---------- About lead: rolling ideas ---------- */
-  // "random ideas" becomes a pink tag that rolls to the next of its data-words every few seconds while the text is
-  // on screen. The tag is as wide as its longest word, so the sentence never reflows.
-  // Screen readers just hear "random ideas"; with motion paused or reduced the tag holds still on it
-  function setupIdeaRoll() {
-    const tag = document.querySelector("[data-idea-roll]");
-    if (!tag) return;
-    const first = tag.textContent.trim();
-    const words = [first, ...tag.dataset.words.split("|"), first];
-    const track = document.createElement("span");
-    track.className = "idea-roll-track";
-    track.setAttribute("aria-hidden", "true");
-    words.forEach((word) => track.append(Object.assign(document.createElement("span"), { textContent: word })));
-    const spoken = Object.assign(document.createElement("span"), { className: "sr-only", textContent: first });
-    tag.replaceChildren(spoken, track);
-    tag.classList.add("is-rolling");
-    const fit = () => {
-      const widest = Math.max(...[...track.children].map((word) => word.offsetWidth));
-      const edge = tag.offsetWidth - tag.clientWidth + parseFloat(getComputedStyle(tag).paddingLeft) * 2;
-      tag.style.width = `${Math.ceil(widest + edge)}px`;
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    if (document.fonts) document.fonts.ready.then(fit);
-    if (reduceMotion || !("IntersectionObserver" in window)) return;
-    let at = 0, timer = 0;
-    const roll = () => {
-      if (motionPaused) return;
-      at += 1;
-      track.style.transform = `translateY(${-at * 1.12}em)`;
-      if (at === words.length - 1) {
-        // Landed on the repeated first word: once the roll finishes, jump back to the real one unseen
-        setTimeout(() => {
-          track.classList.add("no-anim");
-          at = 0;
-          track.style.transform = "";
-          void track.offsetWidth;
-          track.classList.remove("no-anim");
-        }, 700);
-      }
-    };
-    new IntersectionObserver(([entry]) => {
-      clearInterval(timer);
-      if (entry.isIntersecting) timer = setInterval(roll, 2600);
-    }).observe(tag);
-  }
-
   /* ---------- Open source index: a preview card trails the pointer ---------- */
   // With a mouse, hovering a repo row shows its screenshot (data-preview) or its name in big type (data-preview-text)
   // on a tilted card in the row's colour that follows the pointer, flipping to the pointer's left near the right edge.
@@ -2062,7 +2044,6 @@
   setupServiceStack();
   renderJourney();
   renderSayHi();
-  renderFactStickers(); // before setupScroll, so its #work / #skills links get smooth scrolling
   setupCraft();
   setupMenu();
   setupScroll();
@@ -2074,7 +2055,6 @@
   setupBigLinks();
   setupMotionToggle();
   setupOssPreview();
-  setupIdeaRoll();
   setupMusic();
   setupPhoneControls();
   setupEyes();
@@ -2082,8 +2062,6 @@
   runIntro();
   setupCtaSwarm();
   setupDraggableSliders();
-  setupFactStickers(); // after setupDraggableSliders, which registers Draggable
-  setupVerbStickers(); // same
   setupShake();
   if (hasGsap && !reduceMotion && !motionPaused) revealJourney();
 })();

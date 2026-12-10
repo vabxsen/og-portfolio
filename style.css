@@ -224,50 +224,24 @@ body.is-loading .hero-work-label, .hero.is-building .hero-work-label { opacity: 
 
 /* ============ About ============ */
 /* flow-root keeps the stats strip's bottom margin inside the panel instead of leaking out as a gap */
-.thinking { border-radius: 40px; display: flow-root; }
-.thinking-top { display: flex; justify-content: space-between; padding: var(--pad) var(--pad) 0; margin-bottom: var(--space-xl); }
-.slashes { font-size: 48px; letter-spacing: -0.04em; }
-.thinking-left { width: 50%; display: flex; flex-direction: column; gap: 40px; }
-/* Dot-matrix portrait card: tilted like a sticker, straightens on hover */
-.dots-wrap { width: min(420px, 80%); aspect-ratio: 4 / 5; margin-left: 12%; border-radius: 32px; overflow: hidden; background: #000; transform: rotate(-3deg); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
-.dots-wrap:hover { transform: rotate(0deg) scale(1.02); }
-.dots-wrap canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
-/* The text sits level with the portrait's middle, not up at the slashes (the top padding skips the slashes and the gap under them) */
-.thinking .texts { width: 50%; padding-left: 16px; padding-top: 88px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 32px; }
-/* About copy: a big lead line, two reading paragraphs, and a bold closing line */
-.about-copy { display: flex; flex-direction: column; gap: 18px; max-width: 600px; }
-.about-copy p { font-size: 22px; line-height: 1.35; letter-spacing: -0.02em; color: var(--ink-64); }
-.thinking .about-copy .about-lead { margin-bottom: 6px; font-size: 48px; line-height: 1; letter-spacing: -0.04em; }
-/* The lead in stepped sizes, solid black: the joining words small, "designer's eye" huge, the last line big.
-   Sizes follow the text column's width (cqw), so "designer's eye" spans it on every screen */
-.about-copy { width: 100%; container-type: inline-size; }
-.thinking .about-copy .about-lead { color: #000; }
-.about-lead > span { display: block; }
-.about-lead .lead-s { margin-bottom: 6px; font-size: 23px; font-size: max(17px, 3.9cqw); font-weight: 600; line-height: 1.15; letter-spacing: -0.03em; }
-.about-lead .lead-xl { margin-bottom: 14px; font-size: 96px; font-size: 16.1cqw; font-weight: 800; line-height: .92; letter-spacing: -0.055em; }
-.about-lead .lead-l { margin-top: 4px; font-size: 62px; font-size: 10.2cqw; font-weight: 800; line-height: 1.02; letter-spacing: -0.05em; }
-/* Rolling ideas: script.js turns "random ideas" into a pink tag, as wide as its longest word so the line never
-   reflows, whose words roll up one after another (the list repeats its first word at the end for a seamless loop) */
-/* The words are set a touch smaller than the lead so the tag takes about the room "random ideas" did */
-.idea-roll.is-rolling { --row: 1.12em; display: inline-block; height: calc(var(--row) + 5px); overflow: hidden; vertical-align: -0.24em; padding: 0 .1em; border: 2.5px solid #000; border-radius: .28em; background: var(--pink); color: #000; font-size: .9em; transform: rotate(-2deg); }
-.idea-roll-track { display: block; transition: transform .6s cubic-bezier(.68, -0.35, .32, 1.35); }
-.idea-roll-track > span { display: block; width: max-content; height: var(--row); margin: 0 auto; line-height: var(--row); white-space: nowrap; }
-.idea-roll-track.no-anim { transition: none; }
-.about-copy .about-kicker { font-size: 26px; font-weight: 700; line-height: 1.4; letter-spacing: -0.03em; color: #000; }
-/* Verb stickers: tilted pills in the site's sticker colours (each sets --c and --r), outlined like the rolling tag */
-.verb { position: relative; display: inline-block; padding: 0 .36em; border: 2.5px solid #000; border-radius: 200px; background: var(--c); line-height: 1.2; transform: rotate(var(--r, 0deg)); user-select: none; }
-@media (pointer: fine) { .verb { cursor: grab; } .verb:active { cursor: grabbing; } }
-/* Fact stickers: die-cut stickers (white edge + hairline, no shadow) scattered under the text, never over the portrait.
-   The tilt and hover live on .fact-face; GSAP moves the <li> (slap-in and drag), so the two never fight. */
-.fact-stickers { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; max-width: 560px; list-style: none; }
-.fact:nth-child(even) { margin-top: 18px; }
-.fact-face { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; border: 3px solid #fff; outline: 1px solid rgba(0, 0, 0, .12); color: #000; font-size: 20px; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; text-align: center; white-space: nowrap; user-select: none; transform: rotate(var(--r, 0deg)); transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
-.fact-face:hover { transform: rotate(0deg) scale(1.06); }
-a.fact-face:hover, button.fact-face:hover { text-decoration: underline; text-underline-offset: 3px; }
-.fact-pill .fact-face { border-radius: 200px; }
-.fact-tag .fact-face { border-radius: 12px; }
-.fact-round .fact-face { width: 128px; height: 128px; padding: 16px; border-radius: 50%; white-space: normal; }
-.fact-scallop .fact-face { width: 140px; height: 140px; padding: 26px; border: 0; outline: 0; background-size: 100% 100%; white-space: normal; }
+.thinking { --nav: 82px; border-radius: 40px; display: flow-root; }
+/* Into the eye: the scene is taller than the screen and its stage sticks under the navbar while you scroll through
+   it, so the extra height (160 screen-heights' worth, in %) is how long the zoom lasts. script.js turns how far
+   through the scene you are into the zoom. svh keeps phones from jumping as their address bar hides. */
+.eye-scene { height: calc(100vh - var(--nav) + 160vh); height: calc(100svh - var(--nav) + 160svh); }
+.eye-stage { position: sticky; top: var(--nav); height: calc(100vh - var(--nav)); height: calc(100svh - var(--nav)); overflow: hidden; }
+/* The canvas covers the whole stage and draws the portrait's black card itself, so the card can grow and the view
+   can dive into it */
+.dots-wrap { position: absolute; inset: 0; }
+.dots-wrap canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+/* The line that appears inside the white dot. script.js fades it in near the end of the zoom */
+.eye-line { position: absolute; top: 50%; left: var(--pad); right: var(--pad); font-weight: 300; font-size: clamp(44px, 7.4vw, 128px); line-height: .95; letter-spacing: -0.055em; text-align: center; text-wrap: balance; transform: translateY(-50%); pointer-events: none; }
+.eye-line .serif { letter-spacing: -0.02em; }
+/* Reduced motion, or no portrait map: no pinned zoom, just the tilted portrait card with the line under it */
+.eye-scene.is-still { height: auto; padding: var(--pad) var(--pad) var(--space-xl); }
+.eye-scene.is-still .eye-stage { position: static; height: auto; overflow: visible; }
+.eye-scene.is-still .dots-wrap { position: relative; width: min(420px, 80%); aspect-ratio: 4 / 5; margin: 0 auto 48px; border-radius: 32px; overflow: hidden; background: #000; transform: rotate(-3deg); }
+.eye-scene.is-still .eye-line { position: static; font-size: clamp(36px, 6vw, 96px); transform: none; }
 .since { position: relative; width: 760px; height: 300px; margin: 0 auto 32px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
 .since-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #000; stroke-width: 2; }
 .since h2 { position: relative; font-size: 120px; line-height: 1; letter-spacing: -0.06em; white-space: nowrap; }
@@ -701,10 +675,8 @@ textarea.chat-field { max-height: 160px; resize: none; }
 /* ============ Responsive ============ */
 @media (max-width: 1100px) {
   :root { --space-xl: 112px; }
-  .label, .thinking .about-copy .about-lead, .slashes { font-size: 36px; }
-  .about-copy p { font-size: 19px; } .about-copy .about-kicker { font-size: 22px; }
+  .label { font-size: 36px; }
   .tool-word { font-size: 84px; } .tool-sep { font-size: 30px; } .clients .marquee { min-height: 104px; }
-  .fact-face { font-size: 17px; padding: 10px 15px; } .fact-round .fact-face { width: 110px; height: 110px; } .fact-scallop .fact-face { width: 120px; height: 120px; padding: 22px; }
   .card { --pw: 196px; --ph: 128px; --cap: 54px; height: 225px; } .slider { min-height: 225px; }
   .pol-caption .name { font-size: 26px; }
   .talk-sticker { width: 112px; height: 112px; bottom: clamp(72px, calc(100% + 148px - 100vh), 120px); } .talk-ring text { font-size: 21px; }
@@ -745,8 +717,8 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .nav-right { width: auto; gap: 8px; }
   .chip, .contact-pill { font-size: 18px; padding: 10px 14px; }
   .nav-right .contact-pill { display: none; }
-  .label, .thinking .about-copy .about-lead, .slashes { font-size: 28px; }
-  .about-copy { gap: 14px; } .about-copy p { font-size: 17px; } .about-copy .about-kicker { font-size: 20px; }
+  .label { font-size: 28px; }
+  .thinking { --nav: 66px; }
   .right-text { width: 100%; padding-left: 0; font-size: 18px; }
   .hero h1 { font-size: clamp(40px, 18vw, 100px); } /* the name is about 4.7em wide, so this nearly fills the width */
   .hero-role { font-size: 18px; }
@@ -772,12 +744,7 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .clients-head .label { padding-left: 0; }
   .ribbon-note { max-width: none; font-size: 14px; text-align: left; }
   .tool-word { font-size: 60px; } .tool-sep { font-size: 22px; } .clients .marquee { min-height: 78px; }
-  .thinking-top { flex-direction: column; gap: 24px; }
-  .thinking-left { width: 100%; gap: 24px; }
-  .dots-wrap { width: min(300px, 86%); margin: 0 auto; }
-  .thinking .texts { width: 100%; padding-left: 0; padding-top: 0; }
-  .fact-stickers { gap: 10px; } .fact:nth-child(even) { margin-top: 10px; }
-  .fact-face { font-size: 15px; padding: 9px 13px; } .fact-round .fact-face { width: 96px; height: 96px; padding: 12px; } .fact-scallop .fact-face { width: 106px; height: 106px; padding: 20px; }
+  .eye-scene.is-still .dots-wrap { width: min(300px, 86%); }
   .since { width: 100%; max-width: 340px; height: 170px; } .since h2 { font-size: 56px; }
   .stat { width: 260px; height: 260px; margin-right: -24px; border-width: 4px; }
   .stat b { font-size: 120px; } .stat span { font-size: 24px; }
@@ -849,7 +816,6 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .pol-swing { animation: none; transform: rotate(var(--tilt, 0deg)); }
   .service-card { transform: none; filter: none; } .service-shots .frame, .service-cta { transition: none; }
   .vinyl-disc { animation: none; } .vinyl, .sleeve, .crate-record, .track > * { transition: none; }
-  .fact-face { transition: none; }
   .oss-row::before, .oss-name, .oss-desc, .oss-arrow, .oss-preview-card { transition: none; }
   .hero-cta, .hero-cta span { transition: none; }
   .intro { display: none; }
