@@ -94,26 +94,20 @@
   </header>
 
   <main>
-    <!-- Hero: who I am first (name, role, tagline and two buttons), then the projects on their clothesline.
-         After the intro the toolkit cursors build it bottom-up (BUILDERS in script.js) -->
+    <!-- Hero: the tagline as the headline (the name is already in the navbar), with the role and two buttons under
+         it. Nothing else: the projects have the Work section. After the intro the toolkit cursors build it bottom-up,
+         one part each (BUILDERS in script.js). The hidden name keeps it in the page's main heading for search
+         engines and screen readers -->
     <section class="panel hero" id="index">
       <div class="hero-text">
-        <h1>Vaibhav Sen</h1>
+        <h1><span class="sr-only">Vaibhav Sen: </span>Code with <span class="serif">taste.</span><br>Design with <span class="serif">logic.</span></h1>
         <div class="hero-sub">
-          <!-- The TypeScript cursor writes this in during the intro, word by word (the tagline lands in one go) -->
-          <p class="hero-role">Developer &amp; UI/UX designer building web, Android, desktop and AI apps.<span class="hero-tagline serif">Code with taste. Design with logic.</span></p>
+          <p class="hero-role">Developer &amp; UI/UX designer building web, Android, desktop and AI apps.</p>
           <div class="hero-actions">
             <a href="#work" class="hero-cta">See my work <span aria-hidden="true">↓</span></a>
-            <div class="contact-btn">
-              <button type="button" class="contact-pill" data-open-contact>Let’s Talk</button>
-              <button type="button" class="contact-arrow" data-open-contact aria-label="Open contact form"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
-            </div>
+            <button type="button" class="hero-cta hero-cta-alt" data-open-contact>Let’s Talk <span aria-hidden="true">↗</span></button>
           </div>
         </div>
-      </div>
-      <p class="hero-work-label">Projects</p>
-      <div class="slider-wrap">
-        <div class="slider" data-slider></div>
       </div>
     </section>
 
@@ -351,8 +345,6 @@
   <div class="copy-label" role="status" aria-live="polite">Copied to clipboard</div>
 
   <script src="assets/vendor/gsap.min.js"></script>
-  <script src="assets/vendor/Draggable.min.js"></script>
-  <script src="assets/vendor/InertiaPlugin.min.js"></script>
   <script src="assets/vendor/lenis.min.js"></script>
   <script src="content.js"></script>
   <script src="about-map.js"></script>

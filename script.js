@@ -1,4 +1,4 @@
-/* global SITE, gsap, Draggable, InertiaPlugin, Lenis */
+/* global SITE, gsap, Lenis */
 (() => {
   const CARD_COLORS = 6;
   const SHAKE_INTERVAL_MS = 4000;
@@ -71,63 +71,6 @@
     btn.type = "button";
     btn.dataset.openProject = String(index);
     return btn;
-  }
-
-  /* ---------- Hero clothesline: project polaroids pegged to a line, swaying as they pass ---------- */
-  // .card is the hanger the cursor build places; .pol-swing sways on its own (CSS), .pol-kick swings when the line is dragged
-  const POL_TILTS = [-2, 1.5, -1, 2.5, -1.5, 1]; // each photo hangs a little crooked, like real pegged prints
-
-  function buildCard(project, index) {
-    const card = el("div", "card");
-    card.style.setProperty("--tilt", `${POL_TILTS[index % POL_TILTS.length]}deg`);
-    card.style.setProperty("--sway-time", `${(2.6 + (index % 4) * 0.35).toFixed(2)}s`);
-    card.style.setProperty("--sway-delay", `${(-index * 0.7).toFixed(1)}s`);
-    const swing = el("div", "pol-swing");
-    const kick = el("div", "pol-kick");
-    const peg = el("span", "peg");
-    peg.setAttribute("aria-hidden", "true");
-    const photo = el("div", "pol-photo");
-    const pic = el("div", `pol-pic c${index % CARD_COLORS}`);
-    const initial = () => {
-      const letter = el("span", "card-initial", project.name[0]);
-      letter.setAttribute("aria-hidden", "true");
-      return letter;
-    };
-    if (project.cover) {
-      const shot = framedShot(project.cover, `${project.name} screenshot`);
-      shot.classList.add("pol-shot");
-      // A missing screenshot falls back to the dotted initial
-      shot.querySelector("img").addEventListener("error", () => shot.replaceWith(initial()), { once: true });
-      pic.appendChild(shot);
-    } else {
-      pic.appendChild(initial());
-    }
-    const caption = el("div", "pol-caption");
-    caption.append(el("span", "name serif", project.name), el("span", "tagline", project.tagline));
-    const view = openProjectButton("View ↗", index, "view");
-    view.setAttribute("aria-label", `View ${project.name}`);
-    photo.append(pic, caption, view);
-    kick.append(peg, photo);
-    swing.appendChild(kick);
-    card.appendChild(swing);
-    return card;
-  }
-
-  function renderSliders() {
-    document.querySelectorAll("[data-slider]").forEach((slider) => {
-      [0, 1].forEach((copy) => {
-        const set = el("div", "marquee-set");
-        if (copy) set.setAttribute("aria-hidden", "true");
-        SITE.projects.forEach((p, i) => {
-          const card = buildCard(p, i);
-          // Tab skips this moving strip (a focused card would slide off screen);
-          // the same projects are listed, keyboard-friendly, in the Work section
-          card.querySelectorAll("a, button").forEach((a) => (a.tabIndex = -1));
-          set.appendChild(card);
-        });
-        slider.appendChild(set);
-      });
-    });
   }
 
   /* ---------- Work: a crate of records (filterable by the service cards) ---------- */
@@ -862,44 +805,6 @@
         resizeTimer = setTimeout(() => { resize(); progress = measure(); introStart = performance.now() - DOT_INTRO_MS; kick(); }, 150);
       });
     }
-  }
-
-  /* ---------- Infinite draggable sliders ---------- */
-  function setupDraggableSliders() {
-    if (!hasGsap || typeof Draggable === "undefined") return;
-    gsap.registerPlugin(Draggable, InertiaPlugin);
-    document.querySelectorAll("[data-slider]").forEach((slider) => {
-      const setWidth = () => slider.firstElementChild.offsetWidth;
-      const wrapX = (x) => gsap.utils.wrap(-setWidth(), 0, x);
-      const keepInRange = function () {
-        const wrapped = wrapX(this.x);
-        if (wrapped !== this.x) { gsap.set(slider, { x: wrapped }); this.update(); }
-      };
-      // Tugging the line makes the photos swing: they trail behind the way it moves, then settle with a wobble
-      const kicks = () => slider.querySelectorAll(".pol-kick");
-      let lastX = 0;
-      const swingWith = function () {
-        keepInRange.call(this);
-        const dx = this.x - lastX;
-        lastX = this.x;
-        if (reduceMotion || Math.abs(dx) > 200) return; // a jump from wrapping round isn't movement
-        gsap.to(kicks(), { rotate: gsap.utils.clamp(-14, 14, dx * 0.9), duration: 0.3, ease: "power2.out", overwrite: true });
-      };
-      const settle = () => {
-        if (!reduceMotion) gsap.to(kicks(), { rotate: 0, duration: 1.8, ease: "elastic.out(1, 0.25)", overwrite: true });
-      };
-      Draggable.create(slider, {
-        type: "x", inertia: true, dragClickables: false,
-        onPress() { lastX = this.x; },
-        onDrag: swingWith, onThrowUpdate: swingWith, onThrowComplete: settle,
-        onRelease() { if (!this.isThrowing) settle(); },
-        // A tap (not a drag) anywhere on a photo opens that project
-        onClick(e) {
-          const card = e.target.closest(".card");
-          if (card && !e.target.closest("button")) card.querySelector("[data-open-project]").click();
-        },
-      });
-    });
   }
 
   /* ---------- "Always building" ring shake ---------- */
@@ -1806,15 +1711,14 @@
 
   /* ---------- Toolkit cursors: they build the hero after the intro, then crowd round Let's Talk ---------- */
   // Each cursor carries a tool from SITE.tools, in the site's colours. Bottom-up, to match the curtain lifting:
-  // the projects strip, the buttons, the role line, then the name. `from` is where each one flies in from,
-  // as a share of the hero's width and height.
+  // the buttons, the role line, then the headline. `from` is where each one flies in from, as a share of the hero's
+  // width and height. The Let's Talk swarm later borrows their colours, plus Figma's magenta and a brown.
   const BUILDERS = [
-    { tool: "Figma", part: ".slider-wrap", outline: ".slider", label: "Projects", color: "#d747a7", from: [-0.06, 1.1] },
-    { tool: "Tailwind CSS", part: ".hero-actions", label: "Buttons", color: "#e95935", from: [1.06, 0.8] },
-    { tool: "TypeScript", part: ".hero-role", label: "Intro", color: "#0088cc", from: [-0.06, 0.55] },
-    { tool: "React", part: ".hero h1", label: "Name", color: "#25a750", from: [1.06, 0.1] },
+    { tool: "Tailwind CSS", part: ".hero-actions", label: "Buttons", color: "#e95935", from: [1.06, 1.05] },
+    { tool: "TypeScript", part: ".hero-role", label: "Intro", color: "#0088cc", from: [-0.06, 1.05] },
+    { tool: "React", part: ".hero h1", label: "Headline", color: "#25a750", from: [1.06, 0.2] },
   ];
-  const CURSOR_COLORS = BUILDERS.map((b) => b.color).concat("#ab6349");
+  const CURSOR_COLORS = BUILDERS.map((b) => b.color).concat("#d747a7", "#ab6349");
   const CURSOR_PATH = "M2 2V19L6 15L9 22L11.5 21L8.5 14.2H14Z"; // a classic pointer, tip at (2, 2)
   const BUILD_SPEED = 1.5; // plays the whole cursor build this many times faster (1 = the timings below as written)
   const BUILD_START_S = 0.15;
@@ -1846,10 +1750,13 @@
   /** A dashed blueprint frame over `target` (in `hero`'s coordinates), with a name tag and corner handles. */
   function buildFrame(layer, hero, target, label) {
     const box = hero.getBoundingClientRect();
-    // Text is measured by its words, not its box (the headline's box spans the whole width)
+    // Text is measured across by its words, not its box (the headline's box spans the whole width), but top to bottom
+    // by its box: the words' own boxes run taller than the lines, so frames on stacked lines would overlap
     const range = document.createRange();
     range.selectNodeContents(target);
-    const r = target.matches("h1, p") ? range.getBoundingClientRect() : target.getBoundingClientRect();
+    const own = target.getBoundingClientRect();
+    const words = range.getBoundingClientRect();
+    const r = target.matches("h1, p") ? { left: words.left, right: words.right, top: own.top, height: own.height } : own;
     const left = Math.max(FRAME_INSET, r.left - box.left - FRAME_INSET);
     const right = Math.min(box.width - FRAME_INSET, r.right - box.left + FRAME_INSET);
     const top = r.top - box.top - FRAME_INSET;
@@ -1914,34 +1821,14 @@
 
   /** The cursor writes `part` out line by line, the words appearing behind it. Returns when it's done. */
   function writeText(tl, cursor, part, box, start) {
-    const words = splitHeadlineWords(part);
+    const words = splitHeadlineWords(part).filter((word) => !word.classList.contains("sr-only")); // nothing to see
     gsap.set(words, { opacity: 0 });
     tl.set(part, { opacity: 1 }, start);
     return wordLines(words, box).reduce((t, line) =>
       sweep(tl, cursor, line.items, { from: line.left, to: line.right, y: line.y }, t, { opacity: 0 }, { opacity: 1, duration: 0.18 }), start);
   }
 
-  /** The cursor runs along the project strip, putting the cards on screen one by one. Returns when it's done. */
-  function placeCards(tl, cursor, part, box, start) {
-    // The strip's scroll is paused for the build (.is-building), so these positions hold
-    const all = [...part.querySelectorAll(".card")];
-    const cards = all
-      .map((node) => ({ node, r: node.getBoundingClientRect() }))
-      .filter(({ r }) => r.right > box.left && r.left < box.right)
-      .sort((a, b) => a.r.left - b.r.left)
-      .map(({ node, r }) => ({ node, left: r.left - box.left, right: r.right - box.left, top: r.top - box.top }));
-    gsap.set(all, { opacity: 0 });
-    tl.set(part, { opacity: 1 }, start);
-    if (!cards.length) { tl.set(all, { opacity: 1 }, start); return start; }
-    const last = cards[cards.length - 1];
-    // The cursor runs along the clothesline, and each photo drops onto its peg as the cursor passes
-    const path = { from: Math.max(cards[0].left, 0) + 24, to: Math.min(last.right, box.width) - 48, y: cards[0].top + 14 };
-    const done = sweep(tl, cursor, cards, path, start, { opacity: 0, y: -28, rotate: -8 }, { opacity: 1, y: 0, rotate: 0, duration: 0.5, ease: "back.out(2.2)" });
-    tl.set(all.filter((node) => !cards.some((c) => c.node === node)), { opacity: 1 }, done); // the off-screen ones
-    return done;
-  }
-
-  /** One cursor's job: fly to its frame and click it, then write, place or render its part. */
+  /** One cursor's job: fly to its frame and click it, then write or render its part. */
   function buildPart(tl, layer, box, { b, part, frame }, i) {
     const cursor = toolCursor(b.color, b.tool);
     layer.appendChild(cursor);
@@ -1954,11 +1841,10 @@
       .to(cursor.querySelector(".tool-cursor-arrow"), { scale: 0.8, duration: 0.08, yoyo: true, repeat: 1 }, click)
       .fromTo(cursor.querySelector(".tool-ripple"), { scale: 0, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 0.45, ease: "power2.out" }, click)
       .add(() => frame.classList.add("selected"), click);
-    // Text is written out line by line and the cards are placed one by one; the sticker just renders in
+    // Text is written out line by line; the buttons just render in
     const start = click + 0.1;
     let done = start + 0.4;
     if (part.matches("h1, p")) done = writeText(tl, cursor, part, box, start);
-    else if (part.matches(".slider-wrap")) done = placeCards(tl, cursor, part, box, start);
     else tl.fromTo(part, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, start);
     tl.to(frame, { opacity: 0, duration: 0.3 }, done);
     return { cursor, done: done + 0.3 };
@@ -1998,7 +1884,7 @@
         const end = Math.max(...built.map((job) => job.done));
         tl.to(built.map((job) => job.cursor), { x: "+=28", y: "-=18", opacity: 0, duration: 0.4, stagger: 0.05 }, end - 0.2)
           .set(parts, { clearProps: "opacity,transform" })
-          .set(hero.querySelectorAll("h1 .word, .hero-role .word, .card"), { clearProps: "opacity,transform" });
+          .set(hero.querySelectorAll("h1 .word, .hero-role .word"), { clearProps: "opacity,transform" });
         tl.timeScale(fast ? 3 : BUILD_SPEED);
         window.addEventListener("pointerdown", speedUp);
         window.addEventListener("keydown", speedUp);
@@ -2032,7 +1918,7 @@
     const tl = gsap.timeline({ onComplete: () => layer.remove() });
     for (let i = 0; i < count; i++) {
       // Round the right side, under the button and up the left, clear of the words above it.
-      // The four builders come back, spread round the ring so their name tags don't collide.
+      // The builders come back, spread round the ring so their name tags don't collide.
       const a = lerp(-0.2, 1.2, i / (count - 1)) * Math.PI;
       const rx = t.width / 2 + 30 + (i % 2) * 18;
       const ry = t.height / 2 + 22 + (i % 3) * 10;
@@ -2050,7 +1936,6 @@
       .to(cursors, { opacity: 0, scale: 0.6, duration: 0.4, stagger: 0.04 }, "+=0.4");
   }
 
-  renderSliders();
   renderWork();
   renderMarquees();
   renderServices();
@@ -2074,7 +1959,6 @@
   setupDotPortrait();
   runIntro();
   setupCtaSwarm();
-  setupDraggableSliders();
   setupShake();
   if (hasGsap && !reduceMotion && !motionPaused) revealJourney();
 })();

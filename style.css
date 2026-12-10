@@ -94,44 +94,9 @@ body.is-loading { overflow: hidden; }
 .contact-btn.on-orange .contact-pill, .contact-btn.on-orange .contact-arrow { --fill: var(--orange); }
 .contact-btn.small { height: 48px; }
 
-/* ============ Hero + draggable sliders ============ */
+/* ============ Hero ============ */
 .hero { margin-top: 82px; }
-.slider-wrap { position: relative; padding: var(--pad) 0; }
-/* min-height reserves the cards' height: script.js adds them after the first paint,
-   and an empty strip would make everything below jump down when they appear */
-.slider { display: flex; width: max-content; min-height: 258px; cursor: grab; touch-action: pan-y; }
-.slider:active { cursor: grabbing; }
-.slider .marquee-set { --speed: 70s; }
-.slider:hover .marquee-set { animation-play-state: paused; }
-/* Clothesline: a taut line across the hero; each .card is a hanger with a polaroid pegged to the line.
-   Sizes: --pw photo width, --ph picture height, --cap caption height (the card is the line + peg + photo). */
-.slider-wrap::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--pad) + 10px); height: 2px; background: #1a1a1a; }
-.card { --pw: 216px; --ph: 150px; --cap: 62px; position: relative; flex-shrink: 0; width: calc(var(--pw) + 24px); height: 258px; user-select: none; transform-origin: 50% 11px; }
-.pol-swing { transform-origin: 50% 11px; animation: pol-sway var(--sway-time, 3s) ease-in-out var(--sway-delay, 0s) infinite; }
-@keyframes pol-sway { 0%, 100% { transform: rotate(calc(var(--tilt, 0deg) - 2deg)); } 50% { transform: rotate(calc(var(--tilt, 0deg) + 2deg)); } }
-.pol-kick { position: relative; transform-origin: 50% 11px; }
-/* A wooden clothes peg clipped over the line and the top of the photo */
-.peg { position: absolute; z-index: 2; left: 50%; top: 0; width: 13px; height: 32px; margin-left: -6.5px; border-radius: 3px; background: linear-gradient(90deg, #c08a55 0 46%, #8a5a2e 46% 54%, #d29b62 54%); }
-.peg::after { content: ""; position: absolute; left: -2px; right: -2px; top: 12px; height: 3px; border-radius: 2px; background: #9aa0a6; } /* the metal spring */
-/* No shadow: a hairline edge and warm paper white keep the frame visible on the white panel */
-.pol-photo { position: absolute; left: 12px; top: 20px; width: var(--pw); padding: 10px 10px 0; background: #fbf9f4; border: 1px solid rgba(0, 0, 0, .12); border-radius: 3px; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
-.card:hover .pol-photo { transform: translateY(4px) scale(1.03); }
-.pol-pic { position: relative; height: var(--ph); overflow: hidden; border-radius: 2px; container-type: size; }
-.pol-shot { position: absolute; transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
-.pol-shot.frame-phone { right: 12cqw; top: 12cqh; height: 122cqh; }
-.pol-shot.frame-browser { right: -6cqw; bottom: -12cqh; width: 92cqw; }
-.pol-shot.frame-icon { left: 50%; top: 50%; height: 62cqh; transform: translate(-50%, -50%); }
-.pol-shot.frame-plain { left: 10%; top: 10%; width: 80%; height: 80%; }
-.pol-pic .card-initial { right: 8cqw; bottom: -26cqh; font-size: 112cqh; --dot: 4.4cqh; }
-.card:hover .pol-shot.frame-phone, .card:hover .pol-shot.frame-browser { transform: translateY(-4cqh); }
-.pol-caption { height: var(--cap); display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 2px; }
-.pol-caption .name { font-size: 30px; line-height: 1; letter-spacing: -0.01em; }
-.pol-caption .tagline { overflow: hidden; font-size: 12px; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; color: rgba(0, 0, 0, .55); }
-.card .view { position: absolute; right: 8px; bottom: 10px; padding: 5px 11px; border-radius: 200px; background: #000; color: #fff; font: inherit; font-size: 13px; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .2s, transform .2s, background .2s; }
-.card:hover .view, .card:focus-within .view { opacity: 1; transform: none; pointer-events: auto; }
-.card .view:hover { background: var(--magenta); }
-.motion-paused .pol-swing { animation-play-state: paused; }
-/* Device frames — used on the slider cards and in the project sheet gallery */
+/* Device frames — used on the Work covers and in the project sheet gallery */
 .frame { position: relative; flex-shrink: 0; overflow: hidden; background: #000; }
 .frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
 .frame-phone { aspect-ratio: 9 / 19; padding: 5px; border-radius: 26px; }
@@ -149,7 +114,6 @@ body.is-loading { overflow: hidden; }
   background: radial-gradient(circle, rgba(0, 0, 0, .82) calc(var(--dot) * .26), transparent calc(var(--dot) * .31)) 0 0 / var(--dot) var(--dot);
   -webkit-background-clip: text; background-clip: text; }
 .card-initial { right: 6cqw; bottom: -24cqh; font-size: 100cqh; }
-.card:hover .card-initial { transform: translateY(-3.5cqh); }
 .c0 { background: var(--blue); } .c1 { background: var(--pink); } .c2 { background: var(--green); }
 .c3 { background: var(--yellow); } .c4 { background: var(--brown); } .c5 { background: var(--orange); }
 
@@ -184,26 +148,25 @@ body.is-loading { overflow: hidden; }
 
 .right-text { width: 50%; margin-left: auto; padding-left: 16px; color: var(--ink-64); font-size: 24px; line-height: 1; letter-spacing: -0.02em; }
 
-/* Hero, top to bottom: the name, then the role + tagline beside two buttons, and the projects on their
-   clothesline underneath. The name grows with the screen's width, but also gives way on short screens
-   (the vh cap) so the name, role and buttons all fit on the first screen. */
-.hero-text { display: flex; flex-direction: column; padding: clamp(28px, 6vh, 72px) var(--pad) 0; }
-.hero h1 { font-size: clamp(72px, min(12vw, 19vh), 230px); font-weight: 300; line-height: .86; letter-spacing: -0.06em; white-space: nowrap; }
-.hero-sub { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px 48px; margin-top: clamp(18px, 3.6vh, 40px); }
-.hero-role { max-width: 34ch; font-size: clamp(18px, min(1.7vw, 3vh), 28px); line-height: 1.2; letter-spacing: -0.03em; }
-.hero-tagline { display: block; margin-top: .3em; font-size: 1.3em; line-height: 1; letter-spacing: -0.01em; color: var(--ink-64); }
+/* Hero: the tagline as the headline, one sentence a line, with the role beside two buttons under it. It fills the
+   first screen with its words at the bottom; the bottom padding keeps them clear of the floating Pause motion and
+   Play music buttons. The headline grows with the screen's width, but also gives way on short screens (the vh cap) */
+.hero-text { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(100vh - 85px); min-height: calc(100svh - 85px); padding: 48px var(--pad) 96px; }
+.hero h1 { font-size: clamp(56px, min(10.4vw, 17vh), 200px); font-weight: 300; line-height: .92; letter-spacing: -0.055em; text-wrap: balance; }
+/* Instrument Serif runs small beside Inter Tight, so its words are set a touch larger to match */
+.hero h1 .serif { font-size: 1.08em; line-height: 0; letter-spacing: -0.02em; }
+.hero-sub { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px 48px; margin-top: clamp(24px, 5vh, 56px); }
+.hero-role { max-width: 34ch; font-size: clamp(18px, min(1.6vw, 3vh), 24px); line-height: 1.25; letter-spacing: -0.03em; color: var(--ink-64); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-/* Primary button: solid black, so it reads as the first thing to press; Let's Talk beside it is the outlined navbar button */
-.hero-cta { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-radius: 200px; background: #000; color: #fff; font-size: 24px; line-height: 1; letter-spacing: -0.04em; transition: background .2s; }
+/* Two pills of one shape: See my work solid black, Let's Talk outlined. Both turn magenta on hover */
+.hero-cta { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-radius: 200px; background: #000; color: #fff; font-size: 24px; line-height: 1; letter-spacing: -0.04em; transition: background .2s, color .2s, box-shadow .2s; }
 .hero-cta span { transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
-.hero-cta:hover, .hero-cta:focus-visible { background: var(--magenta); }
+.hero-cta:hover, .hero-cta:focus-visible { background: var(--magenta); color: #fff; }
 .hero-cta:hover span, .hero-cta:focus-visible span { transform: translateY(4px); }
 .hero-cta:focus-visible { border-radius: 200px; }
-/* A caption over the clothesline, which sits closer under it than it does on other strips */
-.hero-work-label { margin-top: clamp(28px, 6vh, 72px); padding: 0 var(--pad); font-size: 16px; line-height: 1; letter-spacing: -0.01em; color: var(--ink-48); transition: opacity .5s; }
-.hero .slider-wrap { padding-top: 14px; }
-.hero .slider-wrap::before { top: 24px; }
-body.is-loading .hero-work-label, .hero.is-building .hero-work-label { opacity: 0; }
+.hero-cta-alt { background: none; color: #000; box-shadow: inset 0 0 0 2px #000; }
+.hero-cta-alt:hover, .hero-cta-alt:focus-visible { box-shadow: inset 0 0 0 2px var(--magenta); }
+.hero-cta-alt:hover span, .hero-cta-alt:focus-visible span { transform: translate(3px, -3px); }
 
 /* ============ Toolkit pills ============ */
 /* Toolkit ribbon: one big line of type, bold and serif words in turn (like the headline), pink ✦ between */
@@ -427,8 +390,6 @@ body.music-on .vinyl-disc { animation-duration: 1.8s; }
 .build-tag { position: absolute; left: -2px; bottom: calc(100% + 6px); padding: 2px 8px; border-radius: 6px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .build-frame.tag-below .build-tag { top: calc(100% + 6px); bottom: auto; }
 .build-frame.tag-inside .build-tag { left: 10px; top: 10px; bottom: auto; }
-/* While the cursors build the hero, the project strip holds still so the cards land where the cursor is */
-.hero.is-building .marquee-set { animation-play-state: paused; }
 .build-frame.round .build-tag { left: 50%; transform: translateX(-50%); }
 .build-frame i { position: absolute; width: 10px; height: 10px; border: 2px solid var(--blue); background: #fff; opacity: 0; }
 .build-frame.selected i { opacity: 1; }
@@ -679,8 +640,6 @@ textarea.chat-field { max-height: 160px; resize: none; }
   :root { --space-xl: 112px; }
   .label { font-size: 36px; }
   .tool-word { font-size: 84px; } .tool-sep { font-size: 30px; } .clients .marquee { min-height: 104px; }
-  .card { --pw: 196px; --ph: 128px; --cap: 54px; height: 225px; } .slider { min-height: 225px; }
-  .pol-caption .name { font-size: 26px; }
   .talk-sticker { width: 112px; height: 112px; bottom: clamp(72px, calc(100% + 148px - 100vh), 120px); } .talk-ring text { font-size: 21px; }
   .ps-body { gap: 18px 26px; padding: 24px 26px 22px; } .ps-tagline { font-size: 26px; }
   .since { width: 480px; height: 230px; } .since h2 { font-size: 88px; }
@@ -722,12 +681,10 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .label { font-size: 28px; }
   .thinking { --nav: 66px; }
   .right-text { width: 100%; padding-left: 0; font-size: 18px; }
-  .hero h1 { font-size: clamp(40px, 18vw, 100px); } /* the name is about 4.7em wide, so this nearly fills the width */
+  .hero-text { min-height: calc(100vh - 69px); min-height: calc(100svh - 69px); padding: 40px var(--pad) 40px; }
+  .hero h1 { font-size: clamp(44px, 15vw, 80px); } /* each sentence may wrap: "Design with" is about 5.2em wide */
   .hero-role { font-size: 18px; }
   .hero-cta { padding: 0 16px; font-size: 18px; }
-  .hero-work-label { font-size: 14px; }
-  .card { --pw: 172px; --ph: 116px; --cap: 50px; height: 210px; } .slider { min-height: 210px; }
-  .pol-photo { padding: 8px 8px 0; } .pol-caption .name { font-size: 24px; } .pol-caption .tagline { font-size: 11px; }
   /* Phones: the pop-ups fill the space below the navbar (project card: screenshots on top, words below) */
   .contact-layer { padding: 10px; --env-w: 300px; --env-h: 192px; }
   .ps-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 36% minmax(0, 1fr) auto; gap: 14px; padding: 18px 18px 16px; }
@@ -814,8 +771,7 @@ textarea.chat-field { max-height: 160px; resize: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .marquee-set, .talk-ring, .say-hi-ring, .eq i, .bubble { animation: none !important; }
-  .card-initial, .pol-shot, .pol-photo { transition: none; }
-  .pol-swing { animation: none; transform: rotate(var(--tilt, 0deg)); }
+  .card-initial { transition: none; }
   .service-card { transform: none; filter: none; } .service-shots .frame, .service-cta { transition: none; }
   .vinyl-disc { animation: none; } .vinyl, .sleeve, .crate-record, .track > * { transition: none; }
   .oss-row::before, .oss-name, .oss-desc, .oss-arrow, .oss-preview-card { transition: none; }
