@@ -73,6 +73,76 @@
     return btn;
   }
 
+  /* ---------- Hero: five projects as posters ---------- */
+  // Each poster is a 500 x 700 drawing: colours, where the words go, and the art itself
+  const range = (n) => [...Array(n).keys()];
+  const POSTER_ART = {
+    // Quarter circles, like ripples from the corner
+    arcs: { bg: "#f7a98b", ink: "#1d1a4b", y: 82, draw: () => range(9)
+      .map((i) => `<circle cx="0" cy="700" r="${520 - i * 56}" fill="${["#ffd9c9", "#ef3b1d", "#1d1a4b", "#ef3b1d"][i % 4]}"/>`).join("") },
+    // A halftone ball: dots on a grid that swell towards the light
+    dots: { bg: "#11122b", ink: "#ffd400", ink2: "#fff", y: 622, draw: () => range(20).flatMap((row) => range(18).map((col) => {
+      const x = 14 + col * 28 + (row % 2 ? 14 : 0);
+      const y = 14 + row * 28;
+      const lit = Math.hypot(x - 250, y - 280) < 205;
+      const light = Math.min(1, Math.max(0, ((x - 250) * 0.55 - (y - 280) * 0.8 + 230) / 400));
+      return `<circle cx="${x}" cy="${y}" r="${lit ? (13.6 * light ** 0.7).toFixed(1) : 1.6}" fill="${lit ? "#ffd400" : "#3b3d63"}"/>`;
+    })).join("") },
+    // The project's first letter, too big for the paper
+    letter: { bg: "#f6b3cf", ink: "#0a6b3d", y: 82, draw: (p) => `<text class="poster-letter" x="-34" y="575" fill="#0a6b3d">${p.name[0].toLowerCase()}</text>` },
+    // Leaves on a 5 x 5 grid, turning every other square
+    petals: { bg: "#0d4a36", ink: "#f4f0e2", y: 602, draw: () => range(25).map((i) => {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      const [x, y] = [col * 100, row * 100];
+      const fill = ["#f3b7d0", "#f4f0e2", "#ff6a2b", "#9ad0a0"][(row * 3 + col * 2 + ((row * col) % 3)) % 4];
+      return (row + col) % 2
+        ? `<path d="M${x} ${y}A100 100 0 0 1 ${x + 100} ${y + 100}A100 100 0 0 1 ${x} ${y}" fill="${fill}"/>`
+        : `<path d="M${x + 100} ${y}A100 100 0 0 1 ${x} ${y + 100}A100 100 0 0 1 ${x + 100} ${y}" fill="${fill}"/>`;
+    }).join("") },
+    // Lines that climb and spread
+    stripes: { bg: "#1f49ff", ink: "#fff", y: 82, draw: () => range(7).map((i) => {
+      const left = 700 - i * 52;
+      const right = 470 - i * 52 - i * i * 2.2;
+      const thick = 30 - i * 1.9;
+      return `<path d="M-60 ${left}L560 ${right}V${right + thick}L-60 ${left + thick}Z" fill="${i % 4 === 1 ? "#ff4fa0" : "#fff"}"/>`;
+    }).join("") },
+  };
+
+  function posterText(className, y, fill, text) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    Object.entries({ class: className, x: 30, y, fill }).forEach(([name, value]) => node.setAttribute(name, value));
+    node.textContent = text;
+    return node;
+  }
+
+  function renderPosters() {
+    const list = document.querySelector("[data-posters]");
+    SITE.posters.forEach(({ project, art }) => {
+      const index = SITE.projects.findIndex((p) => p.name === project);
+      const look = POSTER_ART[art];
+      if (index < 0 || !look) return; // a misspelt name or art: leave that poster out
+      const p = SITE.projects[index];
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 500 700");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw(p)}`;
+      svg.append(posterText("poster-name", look.y, look.ink, p.name), posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
+      const btn = openProjectButton("", index, "poster");
+      btn.setAttribute("aria-label", `${p.name}: ${p.tagline} Open project`);
+      btn.appendChild(svg);
+      const item = el("li");
+      item.appendChild(btn);
+      list.appendChild(item);
+    });
+  }
+
+  /** `at-hero` stays on <body> while the big name is on screen; the navbar comes in once it has scrolled away. */
+  function setupHero() {
+    new IntersectionObserver(([entry]) => document.body.classList.toggle("at-hero", entry.isIntersecting))
+      .observe(document.querySelector(".hero-name"));
+  }
+
   /* ---------- Work: a crate of records (filterable by the service cards) ---------- */
   // Pick a cover from the crate and the big sleeve swaps to it: the vinyl slides back in, the art changes,
   // and the new record slides out and spins. The sleeve and "Open project" open the project's details.
@@ -1561,19 +1631,19 @@
     document.querySelector("[data-clear-filter]").addEventListener("click", () => filterWork(null));
   }
 
-  /* ---------- Intro (every page load): a dot swarm spells the name, then flies into the navbar logo ---------- */
+  /* ---------- Intro (every page load): a dot swarm spells the name, then settles into the hero's ---------- */
   const INTRO_ROWS = 14; // dots across the height of a capital letter
   const INTRO_WIDTH = 0.86; // the spelled-out name spans this share of the screen width…
   const INTRO_MAX_WIDTH = 1100; // …up to this many px
-  const INTRO_FONT_WAIT_MS = 800; // longest we wait for the logo font before drawing anyway
+  const INTRO_FONT_WAIT_MS = 800; // longest we wait for the name's font before drawing anyway
   const TAU = Math.PI * 2;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   /**
-   * Dot positions that spell the logo text, in the logo's own px (0,0 = its top-left corner).
-   * Each letter is drawn where the browser placed it in the navbar, so kerning and letter-spacing match.
+   * Dot positions that spell the name, in its element's own px (0,0 = its top-left corner).
+   * Each letter is drawn where the browser placed it, so kerning, letter-spacing and line breaks match.
    */
-  function sampleLogoDots(textEl, scale) {
+  function sampleNameDots(textEl, scale) {
     const node = textEl.firstChild;
     const box = textEl.getBoundingClientRect();
     const cs = getComputedStyle(textEl);
@@ -1586,14 +1656,12 @@
     ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${size}px ${cs.fontFamily}`;
     const m = ctx.measureText(node.data);
     const ascent = m.fontBoundingBoxAscent ?? size * 0.8;
-    const descent = m.fontBoundingBoxDescent ?? size * 0.2;
-    // The baseline sits in the middle of any extra line height, as it does in the navbar
-    const baseline = pad + (box.height * scale - ascent - descent) / 2 + ascent;
     const range = document.createRange();
     for (let i = 0; i < node.length; i++) {
       range.setStart(node, i);
       range.setEnd(node, i + 1);
-      ctx.fillText(node.data[i], pad + (range.getBoundingClientRect().left - box.left) * scale, baseline);
+      const r = range.getBoundingClientRect(); // its top is the font's ascent above the baseline, whatever the line height
+      ctx.fillText(node.data[i], pad + (r.left - box.left) * scale, pad + (r.top - box.top) * scale + ascent);
     }
     const step = Math.max(3, (size * 0.72) / INTRO_ROWS); // a capital is ~0.72em tall
     const alpha = ctx.getImageData(0, 0, c.width, c.height).data;
@@ -1622,15 +1690,15 @@
 
   /** Draws the swarm on `canvas` and returns the timeline (~2.6s), so a tap can speed it up. */
   /** @param {() => void} onReveal runs as the curtain starts lifting off the page */
-  function playIntro(canvas, curtain, logoText, logoMark, done, onReveal) {
+  function playIntro(canvas, curtain, name, done, onReveal) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#fff";
-    const scale = Math.min(innerWidth * INTRO_WIDTH, INTRO_MAX_WIDTH) / logoText.getBoundingClientRect().width;
-    const { points, width, height, radius } = sampleLogoDots(logoText, scale);
+    const scale = Math.min(innerWidth * INTRO_WIDTH, INTRO_MAX_WIDTH) / name.getBoundingClientRect().width;
+    const { points, width, height, radius } = sampleNameDots(name, scale);
     const center = { x: innerWidth / 2, y: innerHeight / 2 };
     const dots = scatterDots(points, width, (p) => ({ x: center.x + (p.x - width / 2) * scale, y: center.y + (p.y - height / 2) * scale }));
     const state = { form: 0, shine: -0.3, fly: 0 };
@@ -1639,7 +1707,7 @@
     const draw = () => {
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.beginPath();
-      const k = Math.pow(scale, 1 - state.fly); // shrinks from the big name down to the logo's size
+      const k = Math.pow(scale, 1 - state.fly); // from the size on the curtain to the hero's
       const cx = lerp(center.x, target.x, state.fly);
       const cy = lerp(center.y, target.y, state.fly);
       for (const d of dots) {
@@ -1660,29 +1728,26 @@
       ctx.fill();
     };
 
-    // Swarm in → shimmer → fly into the logo spot while the curtain wipes away → solid logo fades in
+    // Swarm in → shimmer → settle into the hero while the curtain wipes away → solid name fades in
     return gsap.timeline({ onUpdate: draw, onComplete: done })
       .to(state, { form: 1, duration: 1, ease: "none" })
       .to(state, { shine: 1.3, duration: 0.45, ease: "power1.inOut" }, "-=0.1")
-      .add(() => { const b = logoText.getBoundingClientRect(); target = { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })
+      .add(() => { const b = name.getBoundingClientRect(); target = { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })
       .to(state, { fly: 1, duration: 0.85, ease: "power3.inOut" })
       .fromTo(curtain, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", duration: 0.8, ease: "power3.inOut" }, "<")
       .add(onReveal, "<")
-      .to(canvas, { opacity: 0, duration: 0.3 }, ">-0.05")
-      .to(logoText, { opacity: 1, duration: 0.3 }, "<")
-      .fromTo(logoMark, { scale: 0, rotate: -120 }, { scale: 1, rotate: 0, duration: 0.55, ease: "back.out(2.4)" }, "<");
+      .to(canvas, { opacity: 0, duration: 0.3 }, "-=0.05") // counted from the end of the flight, not from the reveal call above
+      .to(name, { opacity: 1, duration: 0.3 }, "<");
   }
 
   function runIntro() {
     const curtain = document.querySelector(".intro");
-    const logoText = document.querySelector(".logo-text");
-    const logoMark = document.querySelector(".logo-mark");
+    const name = document.querySelector(".hero-name");
     // Plays on every page load, except for visitors who asked for less motion
-    if (!hasGsap || reduceMotion || readStore(MOTION_KEY) === "1" || !logoText) { curtain.remove(); return; }
+    if (!hasGsap || reduceMotion || readStore(MOTION_KEY) === "1" || !name) { curtain.remove(); return; }
     document.body.classList.add("is-loading");
     if (lenis) lenis.stop();
-    gsap.set(logoText, { opacity: 0 });
-    gsap.set(logoMark, { scale: 0 });
+    gsap.set(name, { opacity: 0 });
 
     const canvas = el("canvas", "intro-dots");
     canvas.setAttribute("aria-hidden", "true");
@@ -1695,7 +1760,7 @@
     const finish = () => {
       canvas.remove();
       curtain.remove();
-      gsap.set([logoText, logoMark], { clearProps: "opacity,transform" });
+      gsap.set(name, { clearProps: "opacity" });
       document.body.classList.remove("is-loading");
       if (lenis) lenis.start();
       window.removeEventListener("pointerdown", skip);
@@ -1705,22 +1770,22 @@
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
 
-    // The dots copy the logo's letters, so wait (briefly) for its font
-    const cs = getComputedStyle(logoText);
+    // The dots copy the name's letters, so wait (briefly) for its font
+    const cs = getComputedStyle(name);
     const fontReady = document.fonts ? document.fonts.load(`${cs.fontWeight} 32px ${cs.fontFamily}`) : Promise.resolve();
     Promise.race([fontReady, new Promise((r) => setTimeout(r, INTRO_FONT_WAIT_MS))])
-      .then(() => { tl = playIntro(canvas, curtain, logoText, logoMark, finish, reveal); })
+      .then(() => { tl = playIntro(canvas, curtain, name, finish, reveal); })
       .catch(finish);
   }
 
   /* ---------- Toolkit cursors: they build the hero after the intro, then crowd round Let's Talk ---------- */
-  // Each cursor carries a tool from SITE.tools, in the site's colours. Bottom-up, to match the curtain lifting:
-  // the buttons, the role line, then the headline. `from` is where each one flies in from, as a share of the hero's
+  // Each cursor carries a tool from SITE.tools, in the site's colours. They build what sits round the name: the posters,
+  // the intro line, then the links. `from` is where each one flies in from, as a share of the hero's
   // width and height. The Let's Talk swarm later borrows their colours, plus Figma's magenta and a brown.
   const BUILDERS = [
-    { tool: "Tailwind CSS", part: ".hero-actions", label: "Buttons", color: "#e95935", from: [1.06, 1.05] },
+    { tool: "React", part: ".hero-posters", label: "Posters", color: "#e95935", from: [1.06, 1.05] },
     { tool: "TypeScript", part: ".hero-role", label: "Intro", color: "#0088cc", from: [-0.06, 1.05] },
-    { tool: "React", part: ".hero h1", label: "Headline", color: "#25a750", from: [1.06, 0.2] },
+    { tool: "Figma", part: ".hero-nav", label: "Links", color: "#25a750", from: [1.06, 0.2] },
   ];
   const CURSOR_COLORS = BUILDERS.map((b) => b.color).concat("#d747a7", "#ab6349");
   const CURSOR_PATH = "M2 2V19L6 15L9 22L11.5 21L8.5 14.2H14Z"; // a classic pointer, tip at (2, 2)
@@ -1845,11 +1910,20 @@
       .to(cursor.querySelector(".tool-cursor-arrow"), { scale: 0.8, duration: 0.08, yoyo: true, repeat: 1 }, click)
       .fromTo(cursor.querySelector(".tool-ripple"), { scale: 0, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 0.45, ease: "power2.out" }, click)
       .add(() => frame.classList.add("selected"), click);
-    // Text is written out line by line; the buttons just render in
+    // Text is written out line by line, posters go up one by one, anything else just renders in
     const start = click + 0.1;
     let done = start + 0.4;
+    const posters = part.querySelectorAll(".poster");
     if (part.matches("h1, p")) done = writeText(tl, cursor, part, box, start);
-    else tl.fromTo(part, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, start);
+    else if (posters.length) {
+      const stagger = 0.12;
+      const width = frame.offsetWidth - 28;
+      done = start + 0.6 + stagger * (posters.length - 1);
+      gsap.set(posters, { opacity: 0 });
+      tl.set(part, { opacity: 1 }, start)
+        .fromTo(posters, { opacity: 0, y: 70, rotate: 3 }, { opacity: 1, y: 0, rotate: 0, duration: 0.6, ease: "back.out(1.5)", stagger }, start)
+        .to(cursor, { x: `+=${width}`, duration: done - start, ease: "power1.inOut" }, start);
+    } else tl.fromTo(part, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, start);
     tl.to(frame, { opacity: 0, duration: 0.3 }, done);
     return { cursor, done: done + 0.3 };
   }
@@ -1881,14 +1955,14 @@
           },
         });
         const jobs = BUILDERS.map((b) => ({ b, part: hero.querySelector(b.part) }))
-          .filter(({ part }) => part)
+          .filter(({ part }) => part && part.offsetWidth) // the links are hidden on phones
           .map((job) => ({ ...job, frame: buildFrame(layer, hero, hero.querySelector(job.b.outline || job.b.part), job.b.label) }));
         placeTags(jobs.map((job) => job.frame).filter((frame) => !frame.classList.contains("round")));
         const built = jobs.map((job, i) => buildPart(tl, layer, box, job, i));
         const end = Math.max(...built.map((job) => job.done));
         tl.to(built.map((job) => job.cursor), { x: "+=28", y: "-=18", opacity: 0, duration: 0.4, stagger: 0.05 }, end - 0.2)
           .set(parts, { clearProps: "opacity,transform" })
-          .set(hero.querySelectorAll("h1 .word, .hero-role .word"), { clearProps: "opacity,transform" });
+          .set(hero.querySelectorAll(".hero-role .word, .poster"), { clearProps: "opacity,transform" });
         tl.timeScale(fast ? 3 : BUILD_SPEED);
         window.addEventListener("pointerdown", speedUp);
         window.addEventListener("keydown", speedUp);
@@ -1940,6 +2014,8 @@
       .to(cursors, { opacity: 0, scale: 0.6, duration: 0.4, stagger: 0.04 }, "+=0.4");
   }
 
+  renderPosters();
+  setupHero();
   renderWork();
   renderMarquees();
   renderServices();

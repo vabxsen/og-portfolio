@@ -30,7 +30,17 @@ const SITE = {
     { count: "ai", label: "AI projects" },
   ],
 
-  // Used by the hero slider, the Work list and the project detail pop-up.
+  // The hero's five posters, left to right. project: a name from `projects` below (its name and tagline are printed on
+  // the poster, and clicking opens its card). art: "arcs" | "dots" | "letter" | "petals" | "stripes".
+  posters: [
+    { project: "Scoop", art: "arcs" },
+    { project: "Zenode", art: "dots" },
+    { project: "Gecko AI", art: "letter" },
+    { project: "Kimi", art: "petals" },
+    { project: "PricePilot", art: "stripes" },
+  ],
+
+  // Used by the hero posters, the Work list and the project detail pop-up.
   // cover: card visual — kind "phone" | "browser" | "icon"; omit for a styled text card.
   // gallery: images shown in the pop-up. summary/features come from each repo's README.
   // `cats` must match a service `cat` below so the service rows can filter the Work list.

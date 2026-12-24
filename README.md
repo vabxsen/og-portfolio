@@ -14,6 +14,7 @@ Everything you'd change lives in **`content.js`**:
 | What | Key |
 | --- | --- |
 | Projects: name, tagline, stack, links, card visual (`cover`), pop-up screenshots (`gallery`), `summary` and `features` | `projects` |
+| The hero's five posters: which project, and which drawing (`arcs`, `dots`, `letter`, `petals`, `stripes`) | `posters` |
 | Dot-matrix portrait beside the About text (dot count, crop, brightness). The dots come from `about-map.js`, a small brightness map made from the photo, so the photo itself is never published. To change the photo, ask for a new map. | `about` |
 | Stat circles under "Always building" | `stats` |
 | Tools strip, service rows, big scrolling social links | `tools`, `services`, `bigLinks` |

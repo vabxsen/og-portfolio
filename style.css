@@ -2,6 +2,9 @@
 /* Inter Tight is a variable font: one file covers every weight used here (300–800) */
 @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("assets/fonts/inter-tight-latin.woff2") format("woff2"); }
 @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/instrument-serif-latin.woff2") format("woff2"); }
+/* The hero's two faces: Archivo for its text, and Archivo's widest, heaviest cut for the name */
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 500 800; font-display: swap; src: url("assets/fonts/archivo-latin.woff2") format("woff2"); }
+@font-face { font-family: "Archivo Expanded"; font-style: normal; font-weight: 900; font-display: swap; src: url("assets/fonts/archivo-expanded-black-latin.woff2") format("woff2"); }
 
 /* ============ Tokens ============ */
 :root {
@@ -55,9 +58,9 @@ img { display: block; }
 .marquee-set { display: flex; flex-wrap: nowrap; flex-shrink: 0; animation: slide var(--speed, 40s) linear infinite; }
 @keyframes slide { to { transform: translateX(-100%); } }
 
-/* ============ Intro on every page load (dots spell the name, then fly into the navbar logo) ============ */
+/* ============ Intro on every page load (dots spell the name, then settle into the hero's) ============ */
 .intro { position: fixed; inset: 0; z-index: 1000; background: #000; }
-/* Difference blending keeps the white dots visible on anything: white on the black curtain, black on the white navbar */
+/* Difference blending keeps the white dots visible on anything: white on the black curtain, near-black on the pale hero */
 .intro-dots { position: fixed; inset: 0; z-index: 1001; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: difference; }
 body.is-loading { overflow: hidden; }
 
@@ -95,7 +98,6 @@ body.is-loading { overflow: hidden; }
 .contact-btn.small { height: 48px; }
 
 /* ============ Hero ============ */
-.hero { margin-top: 82px; }
 /* Device frames — used on the Work covers and in the project sheet gallery */
 .frame { position: relative; flex-shrink: 0; overflow: hidden; background: #000; }
 .frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
@@ -148,25 +150,45 @@ body.is-loading { overflow: hidden; }
 
 .right-text { width: 50%; margin-left: auto; padding-left: 16px; color: var(--ink-64); font-size: 24px; line-height: 1; letter-spacing: -0.02em; }
 
-/* Hero: the tagline as the headline, one sentence a line, with the role beside two buttons under it. It fills the
-   first screen with its words at the bottom; the bottom padding keeps them clear of the floating Pause motion and
-   Play music buttons. The headline grows with the screen's width, but also gives way on short screens (the vh cap) */
-.hero-text { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(100vh - 85px); min-height: calc(100svh - 85px); padding: 48px var(--pad) 96px; }
-.hero h1 { font-size: clamp(56px, min(10.4vw, 17vh), 200px); font-weight: 300; line-height: .92; letter-spacing: -0.055em; text-wrap: balance; }
-/* Instrument Serif runs small beside Inter Tight, so its words are set a touch larger to match */
-.hero h1 .serif { font-size: 1.08em; line-height: 0; letter-spacing: -0.02em; }
-.hero-sub { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px 48px; margin-top: clamp(24px, 5vh, 56px); }
-.hero-role { max-width: 34ch; font-size: clamp(18px, min(1.6vw, 3vh), 24px); line-height: 1.25; letter-spacing: -0.03em; color: var(--ink-64); }
-.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-/* Two pills of one shape: See my work solid black, Let's Talk outlined. Both turn magenta on hover */
-.hero-cta { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-radius: 200px; background: #000; color: #fff; font-size: 24px; line-height: 1; letter-spacing: -0.04em; transition: background .2s, color .2s, box-shadow .2s; }
-.hero-cta span { transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
-.hero-cta:hover, .hero-cta:focus-visible { background: var(--magenta); color: #fff; }
-.hero-cta:hover span, .hero-cta:focus-visible span { transform: translateY(4px); }
-.hero-cta:focus-visible { border-radius: 200px; }
-.hero-cta-alt { background: none; color: #000; box-shadow: inset 0 0 0 2px #000; }
-.hero-cta-alt:hover, .hero-cta-alt:focus-visible { box-shadow: inset 0 0 0 2px var(--magenta); }
-.hero-cta-alt:hover span, .hero-cta-alt:focus-visible span { transform: translate(3px, -3px); }
+/* Hero: a poster wall, drawn on a 1600 x 1000 sheet. --u is one unit of that sheet, so everything keeps its place and
+   proportions at any width. On screens shorter than the sheet the posters move up (--lift), as far as the
+   gap under the intro line allows */
+.hero { --u: calc(100vw / 1600); --lift: clamp(0px, 1000 * var(--u) - 100svh, 74 * var(--u)); height: calc(1000 * var(--u) - var(--lift)); background: #e4e7e8; color: #0c0c0d; font-family: "Archivo", var(--font); border-radius: 0 0 var(--radius) var(--radius); }
+.hero-nav { position: absolute; top: calc(34 * var(--u)); left: calc(44 * var(--u)); right: calc(44 * var(--u)); display: flex; justify-content: space-between; gap: 24px; font-size: max(15px, 19 * var(--u)); line-height: 1.2; font-weight: 600; }
+.hero-nav nav { display: flex; gap: max(20px, 36 * var(--u)); }
+.hero-nav a, .hero-nav button { text-decoration: underline transparent; text-decoration-thickness: 2px; text-underline-offset: .3em; transition: text-decoration-color .2s; }
+.hero-nav a:hover, .hero-nav button:hover { text-decoration-color: currentColor; }
+.hero-name { position: absolute; left: calc(40 * var(--u)); top: calc(70 * var(--u)); font-family: "Archivo Expanded", "Archivo", var(--font); font-size: calc(204 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+.hero-role { position: absolute; left: calc(44 * var(--u)); top: calc(306 * var(--u)); width: calc(640 * var(--u)); font-size: max(17px, 27 * var(--u)); line-height: 1.28; font-weight: 500; letter-spacing: -0.01em; }
+.hero-posters { position: absolute; left: calc(44 * var(--u)); right: calc(44 * var(--u)); top: calc(392 * var(--u) - var(--lift)); display: grid; grid-template-columns: repeat(5, 288fr); column-gap: calc(18 * var(--u)); align-items: start; list-style: none; }
+/* The posters hang at three heights */
+.hero-posters li:nth-child(odd) { margin-top: calc(156 * var(--u)); }
+.hero-posters li:nth-child(2), .hero-posters li:nth-child(5) { margin-top: calc(78 * var(--u)); }
+.poster { display: block; width: 100%; }
+.poster:focus-visible { border-radius: 0; }
+/* The hover move is on the drawing, not the button, so it never fights the intro's animation of the button */
+.poster svg { display: block; width: 100%; height: auto; box-shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 calc(18 * var(--u)) calc(34 * var(--u)) calc(-12 * var(--u)) rgba(0, 0, 0, .33); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
+.poster:hover svg, .poster:focus-visible svg { transform: translateY(-10px) rotate(-1deg); }
+.poster-name { font-size: 66px; } .poster-tagline { font-size: 27px; }
+.poster-name, .poster-tagline { font-weight: 800; letter-spacing: -0.03em; }
+.poster-letter { font-family: "Archivo Expanded", "Archivo", var(--font); font-size: 620px; font-weight: 900; letter-spacing: -0.06em; }
+/* While the hero's name is on screen it has its own links, so the navbar waits above the page, unless a pop-up is open.
+   Pause motion and Play music appear once there is something moving to pause */
+.navbar { transition: transform .35s cubic-bezier(.22, 1, .36, 1), visibility .35s; }
+@media (min-width: 721px) {
+  .at-hero:not(:has(.contact-layer:not([hidden]))) .navbar { transform: translateY(-100%); visibility: hidden; }
+  .at-hero > .motion-toggle, .at-hero > .music-toggle { visibility: hidden; }
+}
+/* Tablets: the posters would get too small to read, so they become a row to swipe */
+@media (max-width: 900px) {
+  .hero { height: auto; padding: calc(300 * var(--u)) 0 48px; }
+  .hero-role { position: static; width: auto; max-width: 30em; margin: 0 calc(44 * var(--u)); font-size: 20px; }
+  .hero-posters { position: static; margin-top: 32px; padding: 14px calc(44 * var(--u)) 40px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 240px; column-gap: 14px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 calc(44 * var(--u)); }
+  .hero-posters::-webkit-scrollbar { display: none; }
+  .hero-posters li { scroll-snap-align: start; }
+  .hero-posters li:nth-child(n) { margin-top: 0; }
+  .hero-posters li:nth-child(even) { margin-top: 24px; }
+}
 
 /* ============ Toolkit pills ============ */
 /* Toolkit ribbon: one big line of type, bold and serif words in turn (like the headline), pink ✦ between */
@@ -375,7 +397,7 @@ body.music-on .vinyl-disc { animation-duration: 1.8s; }
 .craft-center p { font-size: 16px; letter-spacing: -0.02em; color: var(--ink-64); margin-bottom: 32px; max-width: 320px; }
 
 /* ============ Toolkit cursors ============ */
-/* Name-tagged pointers (tools from SITE.tools) that build the hero after the intro and crowd round Let's Talk.
+/* Name-tagged pointers (tools from SITE.tools) that build the hero under its name after the intro and crowd round Let's Talk.
    A cursor's own (0, 0) is its arrow's tip, so script.js can place and turn it by the tip */
 .cursor-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .tool-cursor { position: absolute; left: 0; top: 0; }
@@ -672,7 +694,14 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .menu-list { left: auto; right: 0; }
   .footer-bottom { padding-bottom: var(--pad); }
   .navbar { height: 64px; }
-  .hero { margin-top: 66px; }
+  /* Phones: the navbar stays, on the hero's grey, and the name breaks onto two lines */
+  .at-hero .navbar { background: #e4e7e8; border-radius: 0; }
+  .at-hero .navbar .contact-arrow { --fill: #e4e7e8; }
+  .hero { padding: 92px 0 32px; }
+  .hero-nav { display: none; }
+  .hero-name { position: static; margin: 0 var(--pad); font-size: calc((100vw - 2 * var(--pad)) / 4.95); line-height: .9; white-space: normal; }
+  .hero-role { margin: 24px var(--pad) 0; font-size: 18px; }
+  .hero-posters { margin-top: 24px; padding: 14px var(--pad) 40px; grid-auto-columns: 62vw; scroll-padding: 0 var(--pad); }
   .contact-layer { inset: 66px 0 0; }
   .logo { font-size: 20px; white-space: nowrap; gap: 8px; } .logo-mark { width: 26px; height: 21px; }
   .nav-right { width: auto; gap: 8px; }
@@ -681,10 +710,6 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .label { font-size: 28px; }
   .thinking { --nav: 66px; }
   .right-text { width: 100%; padding-left: 0; font-size: 18px; }
-  .hero-text { min-height: calc(100vh - 69px); min-height: calc(100svh - 69px); padding: 40px var(--pad) 40px; }
-  .hero h1 { font-size: clamp(44px, 15vw, 80px); } /* each sentence may wrap: "Design with" is about 5.2em wide */
-  .hero-role { font-size: 18px; }
-  .hero-cta { padding: 0 16px; font-size: 18px; }
   /* Phones: the pop-ups fill the space below the navbar (project card: screenshots on top, words below) */
   .contact-layer { padding: 10px; --env-w: 300px; --env-h: 192px; }
   .ps-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 36% minmax(0, 1fr) auto; gap: 14px; padding: 18px 18px 16px; }
@@ -775,7 +800,7 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .service-card { transform: none; filter: none; } .service-shots .frame, .service-cta { transition: none; }
   .vinyl-disc { animation: none; } .vinyl, .sleeve, .crate-record, .track > * { transition: none; }
   .oss-row::before, .oss-name, .oss-desc, .oss-arrow, .oss-preview-card { transition: none; }
-  .hero-cta, .hero-cta span { transition: none; }
+  .navbar, .poster svg { transition: none; }
   .intro { display: none; }
   /* Without the scroll, the social links wrap onto lines so none are cut off */
   .big-links .marquee-set, .ribbon .marquee-set { flex: 1 1 100%; flex-wrap: wrap; justify-content: center; }

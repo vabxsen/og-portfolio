@@ -59,7 +59,8 @@
 </script>
 <!-- Self-hosted fonts, fetched straight away so the text shows in its real font sooner -->
 <link rel="preload" href="assets/fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/archivo-expanded-black-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/lenis.css">
 <link rel="stylesheet" href="style.css">
 <!-- Vercel Web Analytics (visits) and Speed Insights (real load times), both cookie-free and
@@ -67,8 +68,9 @@
 <script defer src="/_vercel/insights/script.js"></script>
 <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
-<body>
-  <!-- Intro on every page load: dots swarm into the name, then fly into the navbar logo (runIntro in script.js) -->
+<!-- at-hero: the big name is on screen, so the fixed navbar and the floating buttons stay out of its way (setupHero in script.js) -->
+<body class="at-hero">
+  <!-- Intro on every page load: dots swarm into the name, then settle into the hero's big name (runIntro in script.js) -->
   <div class="intro" aria-hidden="true"></div>
 
   <!-- Nav -->
@@ -94,21 +96,22 @@
   </header>
 
   <main>
-    <!-- Hero: the tagline as the headline (the name is already in the navbar), with the role and two buttons under
-         it. Nothing else: the projects have the Work section. After the intro the toolkit cursors build it bottom-up,
-         one part each (BUILDERS in script.js). The hidden name keeps it in the page's main heading for search
-         engines and screen readers -->
+    <!-- Hero: a poster wall. A quiet row of links, the name as wide as the screen, one line about the work, and five
+         projects as posters (SITE.posters in content.js), each opening its project card. After the intro the toolkit
+         cursors build the parts under the name (BUILDERS in script.js). On phones the site's navbar replaces .hero-nav -->
     <section class="panel hero" id="index">
-      <div class="hero-text">
-        <h1><span class="sr-only">Vaibhav Sen: </span>Code with <span class="serif">taste.</span><br>Design with <span class="serif">logic.</span></h1>
-        <div class="hero-sub">
-          <p class="hero-role">Developer &amp; UI/UX designer building web, Android, desktop and AI apps.</p>
-          <div class="hero-actions">
-            <a href="#work" class="hero-cta">See my work <span aria-hidden="true">↓</span></a>
-            <button type="button" class="hero-cta hero-cta-alt" data-open-contact>Let’s Talk <span aria-hidden="true">↗</span></button>
-          </div>
-        </div>
+      <div class="hero-nav">
+        <p>Code with taste. Design with logic.</p>
+        <nav aria-label="Main">
+          <a href="#work">Work</a>
+          <a href="#about">About</a>
+          <a href="#journey">Journey</a>
+          <button type="button" data-open-contact>Contact</button>
+        </nav>
       </div>
+      <h1 class="hero-name">Vaibhav Sen</h1>
+      <p class="hero-role">Developer &amp; UI/UX designer building web, Android, desktop and AI apps.</p>
+      <ul class="hero-posters" data-posters aria-label="Featured projects"></ul>
     </section>
 
     <!-- Toolkit: the tools as one big ribbon of type in the headline's two faces (SITE.tools) -->
