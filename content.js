@@ -230,13 +230,14 @@ const SITE = {
   ],
   tools: ["React", "TypeScript", "JavaScript", "Tailwind CSS", "Electron", "Python", "Firebase", "Kotlin", "Android", "Jetpack Compose", "Figma", "UI/UX Design", "Git & GitHub"],
 
-  // The big keys under "What I Build". cat: which projects a key counts and shows. The icons are part of the pictures
+  // The big keys under "What I Build". cat: which projects a key counts and shows, and whose pictures fly out of it.
+  // typed: how pressing it ends the heading, "I build …". The icons are part of the pictures
   // in assets/keys, in this order, so to add, remove or reorder keys, remake those with tools/keys.html.
   services: [
-    { title: "Web", cat: "web" },
-    { title: "Mobile", cat: "mobile" },
-    { title: "Desktop", cat: "desktop" },
-    { title: "AI", cat: "ai" },
+    { title: "Web", cat: "web", typed: "web apps" },
+    { title: "Mobile", cat: "mobile", typed: "mobile apps" },
+    { title: "Desktop", cat: "desktop", typed: "desktop apps" },
+    { title: "AI", cat: "ai", typed: "AI apps" },
   ],
 
   // Rotating sticker cards (the waxyweb "testimonial" slot).

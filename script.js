@@ -372,26 +372,28 @@
   }
 
   /* ---------- What I Build: big 3D keys, one per kind of project ---------- */
-  // The pictures come from tools/keys.html, and these sizes must match it. Each layout has its keys at rest, plus a sheet
-  // per key of it sinking and turning pink. gap: px between keys; patch: width of a sinking key's picture
-  const KEY_STAGES = 6;
-  const KEY_ROW = [{ name: "row", first: 0, count: 4, w: 2400, h: 630, gap: 558, patch: 840 }];
+  // The pieces come from tools/keys.html: the empty board, and for each key its cut-outs and light maps. Everything here
+  // is placed with the camera they were drawn with, so a key can move through the scene and still look right.
+  // Lengths are in the scene's units: keys sit 2.6 apart, and x runs right, y up and z away from you.
+  const KEY_ROW = [{ name: "row", first: 0, count: 4, w: 2400, h: 630, zoom: 1500, cell: 840 }];
   const KEY_PAIRS = [ // phones: two rows of two
-    { name: "pair-1", first: 0, count: 2, w: 1080, h: 600, gap: 496, patch: 748 },
-    { name: "pair-2", first: 2, count: 2, w: 1080, h: 600, gap: 496, patch: 748 },
+    { name: "pair-1", first: 0, count: 2, w: 1080, h: 600, zoom: 1333, cell: 748 },
+    { name: "pair-2", first: 2, count: 2, w: 1080, h: 600, zoom: 1333, cell: 748 },
   ];
-  const KEY_DOWN_MS = 110;
-  const KEY_UP_MS = 220;
-  const KEY_DEMO_MS = 1500; // left alone, the keys press themselves one after another, this far apart
-  const KEY_DEMO_HOLD_MS = 700;
+  const KEY_LENS = 2.45;
+  const KEY_DISTANCE = Math.hypot(13.9, 10);
+  const KEY_CAMERA = { down: 13.9 / KEY_DISTANCE, ahead: 10 / KEY_DISTANCE, shift: 0.006 };
+  const KEY_PITCH = 2.6;
+  const KEY_SLOT = 1.22; // half a slot's width
+  const KEY_TRAVEL = 0.42; // how far a key sinks
+  const KEY_DROP = { height: 8.5, gravity: 62, bounce: 0.3, apart: 0.13 }; // apart: seconds between keys
+  const KEY_WAVE = { speed: 7.5, reach: 5.2, width: 0.5, grid: 0.27 };
+  const KEY_DEMO = { every: 2900, hold: 1900 }; // left alone, the keys press themselves one after another (ms)
+  const TYPE_MS = 34;
+  const ERASE_MS = 17;
 
   function renderServices() {
-    const keys = document.querySelector("[data-services]");
-    KEY_PAIRS.forEach(() => {
-      const art = el("canvas", "key-art");
-      art.setAttribute("aria-hidden", "true");
-      keys.appendChild(art);
-    });
+    const list = document.querySelector("[data-services]");
     SITE.services.forEach((s, i) => {
       const projects = SITE.projects.filter((p) => p.cats.includes(s.cat));
       // Each key jumps to the Work list, filtered to this kind of project
@@ -401,127 +403,596 @@
       key.setAttribute("aria-label", `${s.title}: see ${projects.length} project${projects.length === 1 ? "" : "s"}`);
       key.addEventListener("click", () => filterWork(s.cat, s.title));
       key.append(el("h3", "", s.title), el("p", "", projects.map((p) => p.name).join(", ")));
-      keys.appendChild(key);
+      list.appendChild(key);
     });
   }
 
+  // Where a point of the scene lands in a layout's picture, and how much bigger things look there than on the key's level
+  function keyPoint(layout, x, y, z) {
+    const up = y - 0.3;
+    const depth = KEY_DISTANCE - KEY_CAMERA.down * up + KEY_CAMERA.ahead * z;
+    const f = (KEY_LENS * layout.zoom) / depth;
+    return {
+      x: layout.w / 2 + x * f,
+      y: layout.h / 2 + KEY_CAMERA.shift * layout.zoom - (KEY_CAMERA.ahead * up + KEY_CAMERA.down * z) * f,
+      scale: KEY_DISTANCE / depth,
+    };
+  }
+
+  // The heading, retyped a letter at a time. Screen readers always get the original
+  function setupTyping(label) {
+    const original = label.textContent;
+    const shown = el("span", "typed", original);
+    shown.setAttribute("aria-hidden", "true");
+    label.replaceChildren(el("span", "sr-only", original), shown);
+    let text = original;
+    let goal = original;
+    let timer = 0;
+    function step() {
+      timer = 0;
+      if (text === goal) return;
+      const typing = goal.startsWith(text);
+      text = typing ? goal.slice(0, text.length + 1) : text.slice(0, -1);
+      shown.textContent = text;
+      timer = setTimeout(step, typing ? TYPE_MS : ERASE_MS);
+    }
+    return {
+      type(next) {
+        goal = next;
+        label.classList.add("is-typing");
+        if (!timer) step();
+      },
+      reset() {
+        clearTimeout(timer);
+        timer = 0;
+        text = goal = original;
+        shown.textContent = original;
+        label.classList.remove("is-typing");
+      },
+    };
+  }
+
   function setupKeys() {
-    const box = document.querySelector("[data-services]");
-    const keys = [...box.querySelectorAll(".key")];
-    const canvases = [...box.querySelectorAll(".key-art")];
+    const list = document.querySelector("[data-services]");
+    const section = list.closest(".services");
+    const links = [...list.querySelectorAll(".key")];
+    const title = setupTyping(section.querySelector(".label"));
+    const canvas = el("canvas", "key-art");
+    canvas.setAttribute("aria-hidden", "true");
+    section.prepend(canvas);
+    const g = canvas.getContext("2d", { alpha: false });
     const phone = window.matchMedia("(max-width: 720px)");
-    const depth = keys.map(() => 0); // 0 = up, 1 = all the way down
+    const calm = () => reduceMotion || motionPaused;
+
+    // h: height above its resting place. v: speed. pink: 0 to 1. phase: waiting above the screen, falling, or in its slot
+    const keys = links.map((_, i) => ({
+      i, h: 0, v: 0, tilt: 0, spin: 0, pink: 0, phase: calm() ? "slot" : "waiting", wait: 0, landed: false, thumped: false, apps: [],
+    }));
     const pictures = new Map();
     let boards = [];
+    let waves = [];
     let down = -1; // the key being pressed
     let held = false; // by the visitor, so the demo keeps its hands off
+    let visible = false;
+    let ratio = 1; // canvas pixels per CSS pixel
     let raf = 0;
     let last = 0;
+    let clock = 0;
 
-    const picture = (name) => {
-      if (!pictures.has(name)) {
+    function picture(src) {
+      if (!pictures.has(src)) {
         const img = new Image();
-        img.src = `assets/keys/${name}.webp`;
-        pictures.set(name, img.decode().then(() => img));
+        img.src = src;
+        pictures.set(src, img.decode().then(() => img));
       }
-      return pictures.get(name);
-    };
+      return pictures.get(src);
+    }
 
-    function draw() {
-      boards.forEach(({ canvas, layout, rest, sheets }) => {
-        const c = canvas.getContext("2d");
-        const k = canvas.width / layout.w;
-        c.drawImage(rest, 0, 0, canvas.width, canvas.height);
-        sheets.forEach((sheet, n) => {
-          const stage = Math.round(depth[layout.first + n] * KEY_STAGES);
-          if (!stage) return;
-          const x = layout.w / 2 + (n - (layout.count - 1) / 2) * layout.gap - layout.patch / 2;
-          c.drawImage(sheet, 0, (stage - 1) * layout.h, layout.patch, layout.h, x * k, 0, layout.patch * k, canvas.height);
+    /* ----- Preparing the pieces ahead of time, at the exact size they're shown, so moving them is cheap ----- */
+    // A part of a picture, resized
+    async function crop(img, x, y, w, h, k) {
+      const width = Math.max(1, Math.round(w * k));
+      const height = Math.max(1, Math.round(h * k));
+      try {
+        return await createImageBitmap(img, x, y, w, h, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+      } catch { // older browsers can't resize here
+        return piece(width, height, (ctx) => ctx.drawImage(img, x, y, w, h, 0, 0, width, height));
+      }
+    }
+    const breathe = () => new Promise((done) => setTimeout(done)); // let the page scroll between pieces
+
+    function piece(w, h, paint) {
+      const c = el("canvas");
+      c.width = Math.max(1, Math.ceil(w));
+      c.height = Math.max(1, Math.ceil(h));
+      const ctx = c.getContext("2d", { willReadFrequently: true }); // drawn once, by the processor: no wait on the graphics card
+      ctx.imageSmoothingQuality = "high";
+      paint(ctx, c);
+      return c;
+    }
+
+    // The projects that fly out of a key, as little phones, browser windows and app icons. A project without a picture gets
+    // its name on a tile when the key would look empty without it
+    function appList(service) {
+      const mine = SITE.projects.filter((p) => p.cats.includes(service.cat));
+      const apps = mine.filter((p) => p.cover).slice(0, 3).map((p) => ({ kind: p.cover.kind, src: p.cover.src }));
+      mine.filter((p) => !p.cover).slice(0, Math.max(0, 2 - apps.length)).forEach((p) => apps.push({ kind: "tile", name: p.name }));
+      return apps;
+    }
+    const APP_SIZE = { phone: [0.86, 1.84], browser: [1.62, 1.12], icon: [0.98, 0.98], tile: [1.12, 0.98] };
+    const APP_SPOTS = { 1: [[0, 0.1, -5]], 2: [[-0.56, 0, -9], [0.56, 0.08, 8]], 3: [[-0.86, -0.12, -12], [0.86, -0.12, 12], [0, 0.14, 1]] };
+    const APP_RISE = 0.92; // how far their tops rise past the top of the key
+
+    async function makeApps(service, unit) {
+      const found = await Promise.all(appList(service).map((a) => (a.src ? picture(a.src).then((img) => ({ ...a, img }), () => null) : a)));
+      const apps = found.filter(Boolean);
+      return apps.map((a, n) => {
+        const [w, h] = APP_SIZE[a.kind] || APP_SIZE.icon;
+        const [x, lift, turn] = APP_SPOTS[apps.length][n];
+        const pad = 0.16;
+        const art = piece((w + pad * 2) * unit, (h + pad * 2) * unit, (ctx) => {
+          ctx.scale(unit, unit);
+          ctx.translate(pad, pad);
+          const shape = (inset, r) => { ctx.beginPath(); ctx.roundRect(inset, inset, w - inset * 2, h - inset * 2, r); };
+          ctx.shadowColor = "rgba(0, 0, 0, .3)";
+          ctx.shadowBlur = 0.12 * unit;
+          ctx.shadowOffsetY = 0.05 * unit;
+          ctx.fillStyle = a.kind === "tile" ? "#fff570" : "#111";
+          shape(0, a.kind === "browser" ? 0.08 : a.kind === "phone" ? 0.17 : 0.24);
+          ctx.fill();
+          ctx.shadowColor = "transparent";
+          if (a.kind === "tile") {
+            ctx.fillStyle = "#000";
+            ctx.font = `800 0.33px "Inter Tight", sans-serif`;
+            a.name.split(" ").slice(0, 2).forEach((word, line) => ctx.fillText(word, 0.13, 0.42 + line * 0.32, w - 0.26));
+            return;
+          }
+          const bar = a.kind === "browser" ? 0.12 : 0;
+          const inset = a.kind === "phone" ? 0.045 : 0;
+          ctx.save();
+          shape(inset, a.kind === "browser" ? 0.08 : a.kind === "phone" ? 0.13 : 0.24);
+          ctx.clip();
+          // Fill the screen from the top, cropping whatever doesn't fit
+          const sw = w - inset * 2;
+          const sh = h - inset * 2 - bar;
+          const fit = Math.max(sw / a.img.width, sh / a.img.height);
+          ctx.drawImage(a.img, inset + (sw - a.img.width * fit) / 2, inset + bar, a.img.width * fit, a.img.height * fit);
+          ctx.restore();
+          if (bar) {
+            ["#ff5f57", "#febc2e", "#28c840"].forEach((c, d) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0.08 + d * 0.075, 0.06, 0.024, 0, 7); ctx.fill(); });
+          }
         });
+        return { art, w: w + pad * 2, h: h + pad * 2, half: w / 2, tall: h, x, y: -(1.09 + APP_RISE + lift - h / 2), turn: (turn * Math.PI) / 180, delay: n * 0.05, s: 0, v: 0, phase: n * 1.9 };
       });
     }
 
-    function resize() {
-      boards.forEach(({ canvas, layout }) => {
-        canvas.width = Math.min(layout.w, Math.round(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 3)));
-        canvas.height = Math.round((canvas.width * layout.h) / layout.w);
+    // AI also throws sparkles
+    function makeSparkles(unit) {
+      const star = (color) => piece(unit * 0.6, unit * 0.6, (ctx, c) => {
+        const r = c.width / 2;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        [[c.width, r], [r, c.width], [0, r], [r, 0]].forEach(([x, y]) => ctx.quadraticCurveTo(r, r, x, y));
+        ctx.fill();
       });
-      draw();
+      const art = ["#ff5fc0", "#ffc400", "#000"].map(star);
+      return [[-1.22, -1.75, 0.42], [-0.62, -2.2, 0.26], [0.02, -1.24, 0.3], [1.2, -1.72, 0.36], [1.02, -1.18, 0.2], [-1.08, -1.2, 0.22]]
+        .map(([x, y, size], n) => ({ art: art[n % 3], w: size, h: size, half: size / 2, tall: size, x, y, turn: n % 2 ? 1.6 : -1.6, delay: 0.03 * n, s: 0, v: 0, phase: n * 2.3 }));
     }
 
     async function load() {
       const layouts = phone.matches ? KEY_PAIRS : KEY_ROW;
       try {
-        const next = await Promise.all(layouts.map(async (layout, i) => {
-          const names = Array.from({ length: layout.count }, (_, n) => `${layout.name}-${n + 1}`);
-          const [rest, ...sheets] = await Promise.all([layout.name, ...names].map(picture));
-          return { canvas: canvases[i], layout, rest, sheets };
+        const next = await Promise.all(layouts.map(async (layout) => {
+          const all = (kind) => Promise.all(Array.from({ length: layout.count }, (_, n) => picture(`assets/keys/${layout.name}-${kind}-${n + 1}.webp`)));
+          const [base, cutouts, lights] = await Promise.all([picture(`assets/keys/${layout.name}-board.webp`), all("key"), all("light")]);
+          return { layout, base, cutouts, lights };
         }));
+        await document.fonts.ready;
         if (layouts !== (phone.matches ? KEY_PAIRS : KEY_ROW)) return; // the screen changed size meanwhile
         boards = next;
-        resize();
+        await fit();
       } catch {
-        box.classList.add("no-art"); // pictures missing: the names and links still work
+        section.classList.add("no-art"); // pictures missing: the names and links still work
       }
     }
 
-    function step(now) {
-      const dt = Math.min(50, now - last);
-      last = now;
-      let moving = false;
-      depth.forEach((d, i) => {
-        const to = i === down ? 1 : 0;
-        if (d === to) return;
-        depth[i] = reduceMotion || motionPaused ? to : to ? Math.min(1, d + dt / KEY_DOWN_MS) : Math.max(0, d - dt / KEY_UP_MS);
-        if (depth[i] !== to) moving = true;
-      });
-      draw();
-      raf = moving ? requestAnimationFrame(step) : 0;
+    const boardOf = (i) => boards.find(({ layout }) => i >= layout.first && i < layout.first + layout.count);
+
+    // Everything on one board, for a page this wide
+    async function build({ layout, base, cutouts, lights }, width, sharp) {
+      const k = (width / layout.w) * sharp;
+      const unit = ((KEY_LENS * layout.zoom) / KEY_DISTANCE) * k;
+      const made = { k, unit, lip: keyPoint(layout, 0, 0, -KEY_SLOT).y * k, keys: [] };
+      made.ground = await crop(base, 0, 0, layout.w, layout.h, k);
+      for (let n = 0; n < layout.count; n++) {
+        const x = (n - (layout.count - 1) / 2) * KEY_PITCH;
+        const home = keyPoint(layout, x, 0.3, 0);
+        const cells = [];
+        for (const [img, count] of [[cutouts[n], 2], [lights[n], 4]]) {
+          for (let row = 0; row < count; row++) cells.push(await crop(img, 0, row * layout.h, layout.cell, layout.h, k));
+          await breathe();
+        }
+        const [white, pink, shadow, pressed, fromLeft, fromRight] = cells;
+        made.keys.push({ x, left: (Math.round(home.x) - layout.cell / 2) * k, homeX: home.x * k, homeY: home.y * k, white, pink, shadow, pressed, fromLeft, fromRight, apps: [] });
+        const service = SITE.services[layout.first + n];
+        if (!service) continue;
+        const apps = await makeApps(service, unit);
+        if (service.cat === "ai") apps.push(...makeSparkles(unit));
+        // Keep the outer keys' apps on the page
+        apps.forEach((a) => {
+          const room = a.half + 0.1;
+          a.x = Math.min(Math.max(a.x, room - (home.x * k) / unit), (width * sharp - home.x * k) / unit - room);
+        });
+        made.keys[n].apps = apps;
+        await breathe();
+      }
+      made.dots = floorDots(layout, k);
+      return made;
     }
 
+    let fitting = 0;
+    let fitted = "";
+    async function fit() {
+      if (!boards.length) return;
+      const run = ++fitting;
+      const width = section.clientWidth;
+      const sharp = Math.min(window.devicePixelRatio || 1, 2, boards[0].layout.w / width);
+      const size = `${boards[0].layout.name} ${width} ${sharp}`;
+      if (size !== fitted) {
+        const made = [];
+        for (const b of boards) made.push(await build(b, width, sharp));
+        if (run !== fitting) return; // resized again meanwhile
+        fitted = size;
+        ratio = sharp;
+        boards.forEach((b, i) => Object.assign(b, made[i]));
+        keys.forEach((key) => {
+          const b = boardOf(key.i);
+          const apps = b ? b.keys[key.i - b.layout.first].apps : [];
+          apps.forEach((a, n) => { if (key.apps[n]) { a.s = key.apps[n].s; a.v = key.apps[n].v; } });
+          key.apps = apps;
+        });
+      }
+      const box = section.getBoundingClientRect();
+      const bottom = (node) => (node.getBoundingClientRect().bottom - box.top) * ratio;
+      boards.forEach((b) => {
+        const { layout } = b;
+        b.top = (list.offsetTop + links[layout.first].offsetTop) * ratio;
+        // What flies out stays clear of the heading, or of the names in the row above
+        const above = layout.first ? Math.max(...links.slice(0, layout.first).map((l) => bottom(l.lastElementChild))) : bottom(section.querySelector(".typed"));
+        b.keys.forEach((art) => {
+          const room = (b.top + art.homeY - above) / b.unit - 0.08;
+          art.apps.forEach((a) => { a.top = Math.max(a.y, a.tall / 2 - room / 1.07); });
+        });
+      });
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(section.clientHeight * ratio);
+      draw();
+      await rehearse();
+      start();
+    }
+
+    // The first time a browser draws an effect it stops to prepare it, which shows as a stutter. So before anyone sees the
+    // keys, draw them once with everything going on: pressed, tilted, apps out, a shockwave passing
+    let rehearsed = false;
+    async function rehearse() {
+      if (rehearsed || calm()) return;
+      rehearsed = true;
+      canvas.style.opacity = 0.01;
+      for (let n = 0; n < 3; n++) {
+        await new Promise(requestAnimationFrame);
+        const before = keys.map(({ h, tilt, phase, apps }) => ({ h, tilt, phase, out: apps.map((a) => a.s) }));
+        const passing = waves;
+        keys.forEach((key) => {
+          Object.assign(key, { h: -KEY_TRAVEL * 0.57, tilt: 0.02, phase: "slot" });
+          key.apps.forEach((a) => { a.s = 0.9; });
+        });
+        waves = boards.map((board) => ({ board, x: 0, age: 0.3, power: 1 }));
+        draw();
+        waves = passing;
+        keys.forEach((key, i) => {
+          const { out, ...rest } = before[i];
+          Object.assign(key, rest);
+          key.apps.forEach((a, m) => { a.s = out[m] || 0; });
+        });
+      }
+      await new Promise(requestAnimationFrame);
+      draw();
+      canvas.style.opacity = "";
+    }
+
+    // Resolves once the page has run smoothly for a moment, so the drop isn't cut up by whatever else is loading or
+    // scrolling into view
+    async function steady() {
+      let then = performance.now();
+      const latest = then + 1500;
+      let smooth = 0;
+      while (smooth < 140 && then < latest) {
+        await new Promise(requestAnimationFrame);
+        const now = performance.now();
+        smooth = now - then < 45 ? smooth + now - then : 0;
+        then = now;
+      }
+    }
+
+    // The dots a shockwave lights up: a grid on the floor, leaving out the slots
+    function floorDots(layout, k) {
+      const dots = [];
+      const slots = Array.from({ length: layout.count }, (_, n) => (n - (layout.count - 1) / 2) * KEY_PITCH);
+      for (let z = -4.2; z < 4; z += KEY_WAVE.grid) {
+        for (let x = -7; x < 7; x += KEY_WAVE.grid) {
+          if (Math.abs(z) < KEY_SLOT + 0.06 && slots.some((s) => Math.abs(x - s) < KEY_SLOT + 0.06)) continue;
+          const p = keyPoint(layout, x, 0, z);
+          if (p.x > 0 && p.x < layout.w) dots.push({ x, z, px: p.x * k, py: p.y * k, scale: p.scale });
+        }
+      }
+      return dots;
+    }
+
+    /* ----- Physics ----- */
+    function wave(key, power) {
+      const board = boardOf(key.i);
+      if (board) waves.push({ board, from: key.i, x: board.keys[key.i - board.layout.first].x, age: 0, power, passed: new Set([key.i]) });
+    }
+
+    function moveKey(key, dt) {
+      if (key.phase === "waiting") return;
+      if (key.phase === "falling") {
+        key.wait -= dt;
+        if (key.wait > 0) return;
+        key.v -= KEY_DROP.gravity * dt;
+        key.h += key.v * dt;
+        if (key.h > 0) return;
+        const speed = -key.v;
+        key.h = 0;
+        if (!key.landed) { key.landed = true; wave(key, 0.75); }
+        if (speed > 3) key.v = speed * KEY_DROP.bounce;
+        else { key.phase = "slot"; key.v = -speed; }
+        return;
+      }
+      // In its slot a key is a spring: firm on the way down, a little springy on the way up
+      const goal = key.i === down ? -KEY_TRAVEL : 0;
+      key.v += ((goal - key.h) * 1000 - key.v * (goal ? 50 : 27)) * dt;
+      key.h += key.v * dt;
+      if (goal && !key.thumped && key.h < -KEY_TRAVEL * 0.9) { key.thumped = true; wave(key, 1); }
+      if (!goal) key.thumped = false;
+      key.spin += (-key.tilt * 300 - key.spin * 8) * dt;
+      key.tilt += key.spin * dt;
+    }
+
+    function moveApps(key, dt) {
+      const open = key.i === down && key.phase === "slot";
+      key.open = open ? (key.open || 0) + dt : 0;
+      key.apps.forEach((a) => {
+        const goal = open && key.open > a.delay + 0.05 ? 1 : 0;
+        a.v += ((goal - a.s) * (goal ? 170 : 300) - a.v * (goal ? 15.5 : 33)) * dt;
+        a.s += a.v * dt;
+      });
+    }
+
+    function moveWaves(dt) {
+      waves.forEach((w) => {
+        w.age += dt;
+        const r = w.age * KEY_WAVE.speed;
+        // The other keys hop and rock as it goes by
+        w.board.keys.forEach((k, n) => {
+          const key = keys[w.board.layout.first + n];
+          const away = Math.abs(k.x - w.x);
+          if (w.passed.has(key.i) || r < away - KEY_SLOT) return;
+          w.passed.add(key.i);
+          if (key.phase !== "slot" || key.i === down) return;
+          const push = w.power / (0.6 + away / KEY_PITCH);
+          key.v += 4.6 * push;
+          key.spin += Math.sign(k.x - w.x) * 0.72 * push;
+        });
+      });
+      waves = waves.filter((w) => w.age * KEY_WAVE.speed < KEY_WAVE.reach);
+    }
+
+    const still = () => !waves.length && keys.every((key) => key.phase === "waiting" || (key.phase === "slot"
+      && Math.abs(key.h - (key.i === down ? -KEY_TRAVEL : 0)) < 0.0008 && Math.abs(key.v) < 0.01 && Math.abs(key.tilt) < 0.0003 && Math.abs(key.spin) < 0.006
+      && (key.i === down ? !key.apps.length : key.apps.every((a) => Math.abs(a.s) < 0.002 && Math.abs(a.v) < 0.02))));
+
+    // No motion wanted: everything goes straight to where it would end up, and nothing flies
+    function settle() {
+      waves = [];
+      keys.forEach((key) => {
+        Object.assign(key, { phase: "slot", landed: true, h: key.i === down ? -KEY_TRAVEL : 0, v: 0, tilt: 0, spin: 0, open: 0 });
+        key.apps.forEach((a) => { a.s = 0; a.v = 0; });
+      });
+    }
+
+    function frame(now) {
+      const passed = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      if (calm()) settle();
+      else {
+        clock += passed;
+        // Small fixed-size steps, so it moves the same on every screen, whatever its refresh rate
+        const steps = Math.max(1, Math.ceil(passed / 0.004));
+        for (let n = 0; n < steps; n++) {
+          const dt = passed / steps;
+          keys.forEach((key) => { moveKey(key, dt); moveApps(key, dt); });
+          moveWaves(dt);
+        }
+      }
+      draw();
+      raf = visible && !calm() && !still() ? requestAnimationFrame(frame) : 0;
+    }
+    function start() {
+      if (raf || !boards.length) return;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+
+    /* ----- Drawing ----- */
+    function draw() {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      boards.forEach((b) => { if (b.keys) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(b.ground, 0, b.top); } });
+      boards.forEach((b) => { if (b.keys) drawBoard(b); });
+    }
+
+    function lay(img, x, y, alpha) {
+      if (alpha < 0.004) return;
+      g.globalAlpha = Math.min(1, alpha);
+      g.drawImage(img, x, y);
+    }
+
+    function drawBoard(b) {
+      const { layout, unit } = b;
+      const mine = b.keys.map((art, n) => ({ art, key: keys[layout.first + n] }));
+      const at = (x, y) => g.setTransform(1, 0, 0, 1, x, b.top + y);
+      mine.forEach(({ key }) => { 
+        const t = Math.min(1, Math.max(0, (-key.h / KEY_TRAVEL - 0.22) / 0.7)); // the little dips of a landing or a hop stay white
+        key.pink = t * t * (3 - 2 * t);
+      });
+
+      // Shadows on the floor, fading as a key lifts off
+      g.globalCompositeOperation = "multiply";
+      at(0, 0);
+      mine.forEach(({ art, key }) => {
+        const near = key.phase === "waiting" ? 0 : Math.max(0, 1 - Math.max(0, key.h) / 2.4) ** 2;
+        lay(art.shadow, art.left, 0, near * (1 - key.pink));
+        lay(art.pressed, art.left, 0, key.pink);
+      });
+      g.globalCompositeOperation = "source-over";
+
+      waves.forEach((w) => { if (w.board === b) drawWave(w); });
+
+      mine.forEach(({ art, key }) => key.apps.forEach((a) => {
+        if (a.s < 0.01) return;
+        const s = a.s;
+        const size = Math.max(0.05, 0.25 + 0.75 * s);
+        const bob = Math.sin(clock * 2.1 + a.phase) * 0.028 * Math.min(1, s);
+        const x = art.homeX + a.x * s * unit;
+        const y = art.homeY + (0.15 + (a.top - 0.15) * s + bob) * unit;
+        const turn = a.turn * s + bob * 0.5;
+        const c = Math.cos(turn) * size;
+        const d = Math.sin(turn) * size;
+        g.setTransform(c, d, -d, c, x, b.top + y);
+        g.globalAlpha = Math.min(1, s * 6);
+        g.drawImage(a.art, (-a.w / 2) * unit, (-a.h / 2) * unit, a.w * unit, a.h * unit);
+      }));
+
+      // Keys, cut off where they go down behind the front edge of their slots
+      g.save();
+      at(0, 0);
+      g.beginPath();
+      g.rect(0, -b.top, canvas.width, b.top + b.lip);
+      g.clip();
+      mine.forEach(({ art, key }, n) => {
+        if (key.phase === "waiting" || (key.phase === "falling" && key.wait > 0)) return;
+        const p = keyPoint(layout, art.x, 0.3 + key.h, 0);
+        const c = Math.cos(key.tilt) * p.scale;
+        const s = Math.sin(key.tilt) * p.scale;
+        g.setTransform(c, s, -s, c, p.x * b.k, b.top + p.y * b.k);
+        const x = art.left - art.homeX;
+        const y = -art.homeY;
+        lay(art.white, x, y, 1);
+        lay(art.pink, x, y, key.pink);
+        g.globalCompositeOperation = "multiply";
+        if (n > 0) lay(art.fromLeft, x, y, mine[n - 1].key.pink * (1 - key.pink));
+        if (n < mine.length - 1) lay(art.fromRight, x, y, mine[n + 1].key.pink * (1 - key.pink));
+        g.globalCompositeOperation = "source-over";
+      });
+      g.restore();
+      g.globalAlpha = 1;
+    }
+
+    function drawWave(w) {
+      const r = w.age * KEY_WAVE.speed;
+      const fade = (1 - r / KEY_WAVE.reach) ** 1.3 * w.power;
+      const { unit } = w.board;
+      g.setTransform(1, 0, 0, 1, 0, w.board.top);
+      g.fillStyle = "#ff4fb8";
+      w.board.dots.forEach((dot) => {
+        const off = Math.abs(Math.hypot(dot.x - w.x, dot.z) - r) / KEY_WAVE.width;
+        if (off >= 1) return;
+        const lift = (1 - off * off) ** 2;
+        g.globalAlpha = Math.min(1, lift * fade);
+        g.beginPath();
+        g.arc(dot.px, dot.py - lift * fade * 0.12 * unit, (0.014 + 0.036 * lift) * dot.scale * unit, 0, 6.2832);
+        g.fill();
+      });
+      g.globalAlpha = 1;
+    }
+
+    /* ----- Pressing ----- */
     function press(i) {
       if (i === down) return;
       down = i;
-      keys.forEach((key, n) => key.classList.toggle("is-down", n === i));
-      if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
+      links.forEach((link, n) => link.classList.toggle("is-down", n === i));
+      if (calm()) title.reset();
+      else if (i >= 0 && SITE.services[i].typed) title.type(`I build ${SITE.services[i].typed}`);
+      start();
     }
 
-    keys.forEach((key, i) => {
+    links.forEach((link, i) => {
       const hold = () => { held = true; press(i); };
       const release = () => { held = false; press(-1); };
-      key.addEventListener("pointerenter", hold);
-      key.addEventListener("pointerdown", hold);
-      key.addEventListener("pointerleave", release); // a lifted finger leaves too
-      key.addEventListener("pointercancel", release);
-      key.addEventListener("focus", () => { if (key.matches(":focus-visible")) hold(); });
-      key.addEventListener("blur", release);
+      link.addEventListener("pointerenter", hold);
+      link.addEventListener("pointerdown", hold);
+      link.addEventListener("pointerleave", release); // a lifted finger leaves too
+      link.addEventListener("pointercancel", release);
+      link.addEventListener("focus", () => { if (link.matches(":focus-visible")) hold(); });
+      link.addEventListener("blur", release);
     });
 
-    let wide = window.innerWidth;
-    window.addEventListener("resize", () => { if (window.innerWidth !== wide) { wide = window.innerWidth; resize(); } });
-    if (!("IntersectionObserver" in window)) { load(); phone.addEventListener("change", load); return; }
+    // Each board's keys drop in once, when it's properly on screen
+    function drop(b) {
+      // On phones the second row waits for the first
+      let wait = Math.max(0, ...keys.map((key) => (key.phase === "falling" && !key.landed ? key.wait + KEY_DROP.apart * 1.5 : 0)));
+      for (let i = b.first; i < b.first + b.count; i++) {
+        const key = keys[i];
+        if (key && key.phase === "waiting") {
+          Object.assign(key, { phase: "falling", h: KEY_DROP.height, v: 0, wait });
+          wait += KEY_DROP.apart;
+        }
+      }
+      start();
+    }
+
+    phone.addEventListener("change", load);
+    if ("ResizeObserver" in window) new ResizeObserver(() => fit()).observe(section);
+    else window.addEventListener("resize", () => fit());
+    if (!("IntersectionObserver" in window)) { visible = true; settle(); load(); return; }
 
     // The pictures wait until the section is about a screen away
+    let loaded = null;
     new IntersectionObserver(([entry], observer) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      load();
-      phone.addEventListener("change", load);
-    }, { rootMargin: "100% 0px" }).observe(box);
+      loaded = load();
+    }, { rootMargin: "100% 0px" }).observe(section);
 
-    if (reduceMotion) return;
     let demo = 0;
     let turn = 0;
     new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
       clearInterval(demo);
-      if (!entry.isIntersecting) return;
+      if (!visible) { title.reset(); return; }
+      start();
+      if (reduceMotion) return;
       demo = setInterval(() => {
-        if (held || motionPaused || document.hidden || !boards.length) return;
+        if (held || calm() || document.hidden || !boards.length || keys.some((key) => key.phase !== "slot")) return;
         const i = turn++ % keys.length;
         press(i);
-        setTimeout(() => { if (!held && down === i) press(-1); }, KEY_DEMO_HOLD_MS);
-      }, KEY_DEMO_MS);
-    }, { threshold: 0.35 }).observe(box);
+        setTimeout(() => { if (!held && down === i) press(-1); }, KEY_DEMO.hold);
+      }, KEY_DEMO.every);
+    }).observe(section);
+
+    const dropIn = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      dropIn.unobserve(entry.target);
+      const i = links.indexOf(entry.target);
+      Promise.resolve(loaded).then(steady).then(() => drop((phone.matches ? KEY_PAIRS : KEY_ROW).find((b) => i >= b.first && i < b.first + b.count)));
+    }), { threshold: 0.55 });
+    links.forEach((link) => dropIn.observe(link));
   }
 
   /* ---------- Scalloped sticker shape (journey cards) ---------- */
