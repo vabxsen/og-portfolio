@@ -120,6 +120,231 @@
       .observe(document.querySelector(".hero-name"));
   }
 
+  /* ---------- Hero: the name stretches round the cursor ---------- */
+  // Lengths are in ems, so it feels the same at any size
+  const NAME_STRETCH = {
+    wider: 1.25, // how much a letter under the cursor widens; the others narrow to make room, so the name keeps its width
+    taller: 0.17,
+    reach: 0.8,
+    spring: 210,
+    damping: 14,
+    wave: { speed: 7.5, width: 0.5, power: 0.75 },
+    oversize: 1.8, // letters are drawn this much bigger and scaled down, so they stay sharp when stretched
+  };
+  let waveName = () => {}; // sends one wave through the name, left to right
+
+  function setupNameStretch() {
+    const hero = document.querySelector(".hero");
+    const name = hero.querySelector(".hero-name");
+    if (reduceMotion) return;
+    // The heading itself stays as it is. While it moves, a copy made of separate letters stands in for it
+    const copy = el("span", "name-live");
+    copy.setAttribute("aria-hidden", "true");
+    const ctx = el("canvas").getContext("2d");
+    const cursor = { x: 0, y: 0, atX: 0, atY: 0, on: false, pull: 0 };
+    let letters = [];
+    let lines = [];
+    let waves = [];
+    let size = 0;
+    let raf = 0;
+    let last = 0;
+
+    function goLive() {
+      const text = name.firstChild;
+      const style = getComputedStyle(name);
+      const box = name.getBoundingClientRect();
+      size = parseFloat(style.fontSize);
+      ctx.font = `${style.fontWeight} 100px ${style.fontFamily}`;
+      const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: under } = ctx.measureText("V");
+      const big = size * NAME_STRETCH.oversize;
+      const baseline = big * (0.5 + (up - under) / 200); // from the top of a letter's box
+      const range = document.createRange();
+      letters = [...text.data].map((char, i) => {
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        const r = range.getBoundingClientRect();
+        const node = el("i", "", char.trim());
+        const base = r.top - box.top + (up / 100) * size;
+        node.style.cssText = `font-size:${big}px;top:${base - baseline}px;transform-origin:0 ${baseline}px`;
+        return { node, left: r.left - box.left, width: r.width, x: r.left - box.left + r.width / 2, y: base - size * 0.35, base: Math.round(base), s: 0, v: 0 };
+      }).filter((l) => l.width);
+      lines = [...new Set(letters.map((l) => l.base))].map((base) => letters.filter((l) => l.base === base));
+      copy.replaceChildren(...letters.map((l) => l.node));
+      draw();
+      name.append(copy);
+      name.classList.add("is-live");
+    }
+
+    function rest() {
+      raf = 0;
+      waves = [];
+      copy.remove();
+      name.classList.remove("is-live");
+    }
+
+    function draw() {
+      lines.forEach((line) => {
+        const full = line.reduce((sum, l) => sum + l.width, 0);
+        const room = full / line.reduce((sum, l) => sum + l.width * (1 + NAME_STRETCH.wider * l.s), 0);
+        let x = line[0].left;
+        line.forEach((l) => {
+          const wide = Math.max(0.3, (1 + NAME_STRETCH.wider * l.s) * room);
+          l.node.style.transform = `translate3d(${x}px,0,0) scale(${wide / NAME_STRETCH.oversize},${(1 + NAME_STRETCH.taller * l.s) / NAME_STRETCH.oversize})`;
+          x += l.width * wide;
+        });
+      });
+    }
+
+    function move(dt) {
+      const near = NAME_STRETCH.reach * size;
+      const { speed, width, power } = NAME_STRETCH.wave;
+      cursor.pull += ((cursor.on ? 1 : 0) - cursor.pull) * (1 - Math.exp(-dt * 12));
+      cursor.atX += (cursor.x - cursor.atX) * (1 - Math.exp(-dt * 22));
+      cursor.atY += (cursor.y - cursor.atY) * (1 - Math.exp(-dt * 22));
+      waves.forEach((w) => { w.age += dt; });
+      letters.forEach((l) => {
+        let goal = cursor.pull * Math.exp(-(((l.x - cursor.atX) / near) ** 2) - ((l.y - cursor.atY) / (near * 0.75)) ** 2);
+        waves.forEach((w) => {
+          const away = Math.hypot(l.x - w.x, l.y - w.y) / size;
+          goal += w.power * power * Math.exp(-(((away - w.age * speed) / width) ** 2)) * Math.max(0, 1 - away / 9);
+        });
+        l.v += ((goal - l.s) * NAME_STRETCH.spring - l.v * NAME_STRETCH.damping) * dt;
+        l.s += l.v * dt;
+      });
+      waves = waves.filter((w) => w.age * speed < 9);
+    }
+
+    function frame(now) {
+      if (motionPaused) { rest(); return; }
+      const passed = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      const steps = Math.max(1, Math.ceil(passed / 0.004));
+      for (let n = 0; n < steps; n++) move(passed / steps);
+      draw();
+      const still = !waves.length && letters.every((l) => Math.abs(l.s) < 0.002 && Math.abs(l.v) < 0.02);
+      if (still && (!cursor.on || !nearby())) rest();
+      else raf = requestAnimationFrame(frame);
+    }
+
+    const nearby = () => {
+      const w = name.offsetWidth;
+      const h = name.offsetHeight;
+      const edge = (size || h) * 1.2;
+      return cursor.x > -edge && cursor.x < w + edge && cursor.y > -edge && cursor.y < h + edge;
+    };
+    function start() {
+      if (raf || motionPaused || document.body.classList.contains("is-loading")) return;
+      goLive();
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+    function point(e) {
+      const box = name.getBoundingClientRect();
+      cursor.x = e.clientX - box.left;
+      cursor.y = e.clientY - box.top;
+      if (cursor.pull < 0.05) { cursor.atX = cursor.x; cursor.atY = cursor.y; }
+    }
+    function sendWave(x, y, power) {
+      start();
+      if (raf) waves.push({ x, y, power, age: 0 });
+    }
+
+    hero.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      point(e);
+      cursor.on = true;
+      if (nearby()) start();
+    });
+    hero.addEventListener("pointerleave", () => {
+      if (cursor.on && raf && cursor.pull > 0.5 && nearby()) sendWave(cursor.atX, cursor.atY, 0.6);
+      cursor.on = false;
+    });
+    name.addEventListener("pointerdown", (e) => { point(e); sendWave(cursor.x, cursor.y, 1); }); // a tap or click sends one too
+    window.addEventListener("resize", () => { if (raf) { cancelAnimationFrame(raf); rest(); } });
+    waveName = () => sendWave(0, 0, 1);
+  }
+
+  /* ---------- Hero: scrolling away gathers the posters into a pile, which drops behind the next section ---------- */
+  function setupPosterExit() {
+    const hero = document.querySelector(".hero");
+    const list = hero.querySelector("[data-posters]");
+    const posters = [...list.children];
+    if (reduceMotion || !posters.length) return;
+    const middle = (posters.length - 1) / 2;
+    posters.forEach((item, i) => { item.style.zIndex = String(10 - Math.round(Math.abs(i - middle) * 2 + (i > middle ? 0 : 0.5))); });
+    // On small screens the posters are a row to swipe. This keeps the row's length while they gather
+    const end = el("li", "row-end");
+    end.setAttribute("aria-hidden", "true");
+    list.append(end);
+
+    const limit = (v) => Math.min(1, Math.max(0, v));
+    const ease = (t) => t * t * (3 - 2 * t);
+    let at = null;
+    let raf = 0;
+    let moved = false;
+
+    function measure() {
+      const swipe = getComputedStyle(list).overflowX === "auto";
+      end.style.left = "0px";
+      if (swipe) end.style.left = `${list.scrollWidth - 1}px`;
+      const heroTop = hero.offsetTop;
+      const listBox = list.getBoundingClientRect();
+      const heroBox = hero.getBoundingClientRect();
+      const top = listBox.top - heroBox.top;
+      const spots = posters.map((item) => ({ x: item.offsetLeft, y: item.offsetTop, w: item.offsetWidth, h: item.offsetHeight }));
+      const high = Math.min(...spots.map((s) => s.y));
+      spots.forEach((spot) => { spot.y -= high; });
+      const tallest = Math.max(...spots.map((s) => s.y + s.h));
+      const from = heroTop + Math.max(24, top + tallest - innerHeight + 24); // not before the posters have been seen whole
+      const until = Math.max(from + 200, heroTop + hero.offsetHeight - innerHeight * 0.22);
+      at = { swipe, spots, tallest, from, until, width: list.clientWidth, fall: hero.offsetHeight - top + 60 };
+    }
+
+    function place() {
+      raf = 0;
+      if (!at) measure();
+      const p = motionPaused ? 0 : limit((scrollY - at.from) / (at.until - at.from));
+      if (p === 0) {
+        if (moved) { posters.forEach((item) => { item.style.transform = ""; }); list.style.transform = ""; list.style.scrollSnapType = ""; moved = false; }
+        return;
+      }
+      if (!moved) list.style.scrollSnapType = "none"; // snapping would chase the posters as they move
+      moved = true;
+      const drop = limit((p - 0.46) / 0.5);
+      const lag = (scrollY - at.from) * 0.28; // the pile hangs back a little as the page moves on
+      const centre = at.width / 2 + (at.swipe ? list.scrollLeft : 0);
+      const spread = at.swipe ? 5 : 8; // degrees between posters in the pile
+      posters.forEach((item, i) => {
+        const spot = at.spots[i];
+        const side = i - middle;
+        const order = Math.abs(side) / middle || 0; // the outer posters set off first
+        const gather = ease(limit((p - 0.06 * (1 - order)) / 0.44));
+        const x = (centre + side * spot.w * 0.045 - spot.x - spot.w / 2) * gather;
+        let y = 0;
+        let turn = side * spread * Math.sin(gather * Math.PI * 0.62) / Math.sin(Math.PI * 0.62);
+        if (at.swipe) turn *= 1 - drop * 0.4;
+        else {
+          const fall = limit((drop - 0.07 * (middle - Math.abs(side)) / (middle || 1)) / 0.93) ** 2; // those at the back go first
+          y = ((at.tallest - spot.h) * 0.42 - spot.y) * gather + lag * gather + (at.fall + spot.h * 0.2) * fall;
+          turn += side * 9 * fall;
+        }
+        item.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) rotate(${turn.toFixed(3)}deg)`;
+      });
+      // A row to swipe clips its posters, so there the whole row drops
+      list.style.transform = at.swipe ? `translate3d(0,${(lag + (at.fall + 40) * drop ** 2).toFixed(2)}px,0)` : "";
+    }
+    const update = () => { if (!raf) raf = requestAnimationFrame(place); };
+    const again = () => {
+      posters.forEach((item) => { item.style.transform = ""; });
+      list.style.transform = "";
+      at = null;
+      update();
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", again);
+    document.fonts.ready.then(again);
+  }
+
   /* ---------- Work: a crate of records (filterable by the What I Build keys) ---------- */
   // Pick a cover from the crate and the big sleeve swaps to it: the vinyl slides back in, the art changes,
   // and the new record slides out and spins. The sleeve and "Open project" open the project's details.
@@ -453,41 +678,44 @@
     };
   }
 
-  // A deep keyboard "thock", made here rather than loaded. A key landing is a handful of low notes from the case that die
-  // away within a few hundredths of a second, plus the soft tick of plastic meeting plastic
+  // Recordings of a real keyboard with Holy Panda switches; see credits.txt in their folder. AI shares Desktop's
   const KEY_SOUND = {
-    down: { notes: [[178, 0.8, 0.042], [268, 0.85, 0.034], [415, 0.85, 0.023], [700, 0.6, 0.014], [1190, 0.3, 0.008]], tick: 0.2, volume: 0.6 },
-    up: { notes: [[300, 0.8, 0.02], [470, 0.7, 0.015], [820, 0.4, 0.009], [1500, 0.2, 0.005]], tick: 0.35, volume: 0.17 },
-    pitch: [1, 1.07, 0.94, 0.88], // each key has its own
+    folder: "assets/sounds/holy-panda/",
+    down: ["press-1", "press-2", "press-3", "press-3"],
+    up: ["release"],
+    volume: { down: 7, up: 4.9 }, // they were recorded very quietly
   };
   const KEY_SOUND_KEY = "vs-key-sound"; // "off" once the visitor mutes the keys
 
-  function thock(audio, { notes, tick }) { // notes: [pitch in Hz, loudness, seconds to die away]
-    const rate = audio.sampleRate;
-    const buffer = audio.createBuffer(1, Math.ceil(rate * 0.26), rate);
-    const wave = buffer.getChannelData(0);
-    let soft = 0;
-    let top = 0;
-    for (let n = 0; n < wave.length; n++) {
-      const t = n / rate;
-      let v = 0;
-      for (const [hz, loud, fade] of notes) v += loud * Math.exp(-t / fade) * Math.sin(2 * Math.PI * hz * t * (1 + 0.05 * Math.exp(-t / 0.012)));
-      soft += (Math.random() * 2 - 1 - soft) * 0.22; // noise with the harsh top taken off
-      v += tick * 3 * soft * Math.exp(-t / 0.004);
-      wave[n] = v * Math.min(1, t / 0.0006) * Math.min(1, (0.26 - t) / 0.02);
-      top = Math.max(top, Math.abs(wave[n]));
-    }
-    for (let n = 0; n < wave.length; n++) wave[n] *= 0.9 / top;
-    return buffer;
+  // Loads the recordings, without the bit of silence MP3 puts in front, so they play the instant a key goes down
+  async function loadKeySounds() {
+    const decoder = new OfflineAudioContext(1, 1, 44100);
+    const names = [...new Set([...KEY_SOUND.down, ...KEY_SOUND.up])];
+    const sounds = {};
+    await Promise.all(names.map(async (name) => {
+      const file = await fetch(`${KEY_SOUND.folder}${name}.mp3`);
+      if (!file.ok) return;
+      const whole = await decoder.decodeAudioData(await file.arrayBuffer());
+      const from = whole.getChannelData(0);
+      const top = from.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+      const start = Math.max(0, from.findIndex((v) => Math.abs(v) > top * 0.04) - 40);
+      const cut = decoder.createBuffer(1, from.length - start, whole.sampleRate);
+      const to = cut.getChannelData(0);
+      to.set(from.subarray(start));
+      for (let n = 0; n < 40; n++) to[n] *= n / 40; // no click where it was cut
+      sounds[name] = cut;
+    }));
+    return sounds;
   }
 
   function setupKeySound(section) {
     const Audio_ = window.AudioContext || window.webkitAudioContext;
-    const silent = { play() {}, rest() {} };
-    if (!Audio_) return silent;
+    const silent = { load() {}, play() {}, rest() {} };
+    if (!Audio_ || !window.OfflineAudioContext) return silent;
     let on = readStore(KEY_SOUND_KEY) !== "off";
     let audio = null;
-    let sounds = null;
+    let out = null;
+    let sounds = {};
     let away = true; // the section is off screen
     let allowed = false;
     let missed = null; // a press made before the browser allowed sound
@@ -506,14 +734,15 @@
     function play(name, i) {
       if (!on) return;
       if (!audio) { missed = { name, i, at: performance.now() }; return; }
-      const { volume } = KEY_SOUND[name];
+      const buffer = sounds[KEY_SOUND[name][i % KEY_SOUND[name].length]];
+      if (!buffer) return;
       const source = audio.createBufferSource();
       const gain = audio.createGain();
-      source.buffer = sounds[name];
-      source.playbackRate.value = KEY_SOUND.pitch[i % KEY_SOUND.pitch.length] * (0.98 + Math.random() * 0.04); // no two alike
-      gain.gain.value = volume * (0.9 + Math.random() * 0.2);
-      source.connect(gain).connect(audio.destination);
-      source.start(audio.currentTime + 0.02); // about when the key gets there
+      source.buffer = buffer;
+      source.playbackRate.value = 0.985 + Math.random() * 0.03; // no two presses alike
+      gain.gain.value = KEY_SOUND.volume[name];
+      source.connect(gain).connect(out);
+      source.start();
     }
 
     // Browsers keep a page silent until the visitor clicks, taps or presses a key
@@ -521,7 +750,11 @@
       if (!on || (e.type === "pointerdown" && e.pointerType !== "mouse")) return; // a finger only counts once it lifts
       if (!audio) {
         try { audio = new Audio_({ latencyHint: "interactive" }); } catch { return; }
-        sounds = { down: thock(audio, KEY_SOUND.down), up: thock(audio, KEY_SOUND.up) };
+        out = audio.createDynamicsCompressor(); // keeps the loudest peaks in check
+        out.threshold.value = -3;
+        out.ratio.value = 12;
+        out.attack.value = 0.001;
+        out.connect(audio.destination);
         if (e.type === "pointerup" && missed && missed.name === "down" && performance.now() - missed.at < 600) play("down", missed.i);
         missed = null;
       }
@@ -541,6 +774,7 @@
     });
 
     return {
+      load() { loadKeySounds().then((loaded) => { sounds = loaded; }, () => { /* no recordings: the keys stay silent */ }); },
       play,
       rest(gone) { // the audio engine sleeps while the section is off screen
         away = gone;
@@ -1075,7 +1309,7 @@
     phone.addEventListener("change", load);
     if ("ResizeObserver" in window) new ResizeObserver(() => fit()).observe(section);
     else window.addEventListener("resize", () => fit());
-    if (!("IntersectionObserver" in window)) { visible = true; settle(); load(); return; }
+    if (!("IntersectionObserver" in window)) { visible = true; settle(); load(); sound.load(); return; }
 
     // The pictures wait until the section is about a screen away
     let loaded = null;
@@ -1083,6 +1317,7 @@
       if (!entry.isIntersecting) return;
       observer.disconnect();
       loaded = load();
+      sound.load();
     }, { rootMargin: "100% 0px" }).observe(section);
 
     let demo = 0;
@@ -2594,6 +2829,8 @@
           onComplete: () => {
             layer.remove();
             hero.classList.remove("is-building");
+            waveName(); // shows that the name can move
+            window.removeEventListener("scroll", speedUp);
             window.removeEventListener("pointerdown", speedUp);
             window.removeEventListener("keydown", speedUp);
           },
@@ -2608,6 +2845,7 @@
           .set(parts, { clearProps: "opacity,transform" })
           .set(hero.querySelectorAll(".hero-role .word, .poster"), { clearProps: "opacity,transform" });
         tl.timeScale(fast ? 3 : BUILD_SPEED);
+        window.addEventListener("scroll", speedUp, { passive: true });
         window.addEventListener("pointerdown", speedUp);
         window.addEventListener("keydown", speedUp);
       },
@@ -2660,6 +2898,8 @@
 
   renderPosters();
   setupHero();
+  setupNameStretch();
+  setupPosterExit();
   renderWork();
   renderMarquees();
   renderServices();

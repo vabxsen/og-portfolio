@@ -159,8 +159,14 @@ body.is-loading { overflow: hidden; }
 .hero-nav a, .hero-nav button { text-decoration: underline transparent; text-decoration-thickness: 2px; text-underline-offset: .3em; transition: text-decoration-color .2s; }
 .hero-nav a:hover, .hero-nav button:hover { text-decoration-color: currentColor; }
 .hero-name { position: absolute; left: calc(40 * var(--u)); top: calc(70 * var(--u)); font-family: "Archivo Expanded", "Archivo", var(--font); font-size: calc(204 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
+/* Stands in for the name while its letters stretch (script.js) */
+.hero-name.is-live { color: transparent; }
+.name-live { position: absolute; inset: 0; color: #0c0c0d; pointer-events: none; user-select: none; }
+.name-live i { position: absolute; left: 0; font-style: normal; line-height: 1; letter-spacing: 0; will-change: transform; }
 .hero-role { position: absolute; left: calc(44 * var(--u)); top: calc(306 * var(--u)); width: calc(640 * var(--u)); font-size: max(17px, 27 * var(--u)); line-height: 1.28; font-weight: 500; letter-spacing: -0.01em; }
 .hero-posters { position: absolute; left: calc(44 * var(--u)); right: calc(44 * var(--u)); top: calc(392 * var(--u) - var(--lift)); display: grid; grid-template-columns: repeat(5, 288fr); column-gap: calc(18 * var(--u)); align-items: start; list-style: none; }
+.hero-posters li { position: relative; will-change: transform; }
+.hero-posters .row-end { display: none; }
 /* The posters hang at three heights */
 .hero-posters li:nth-child(odd) { margin-top: calc(156 * var(--u)); }
 .hero-posters li:nth-child(2), .hero-posters li:nth-child(5) { margin-top: calc(78 * var(--u)); }
@@ -179,12 +185,14 @@ body.is-loading { overflow: hidden; }
   .at-hero:not(:has(.contact-layer:not([hidden]))) .navbar { transform: translateY(-100%); visibility: hidden; }
   .at-hero > .motion-toggle, .at-hero > .music-toggle { visibility: hidden; }
 }
-/* Tablets: the posters would get too small to read, so they become a row to swipe */
+/* Tablets: the posters would get too small to read, so they become a row to swipe. Its tall top padding leaves room for
+   their corners when they tilt */
 @media (max-width: 900px) {
   .hero { height: auto; padding: calc(300 * var(--u)) 0 48px; }
   .hero-role { position: static; width: auto; max-width: 30em; margin: 0 calc(44 * var(--u)); font-size: 20px; }
-  .hero-posters { position: static; margin-top: 32px; padding: 14px calc(44 * var(--u)) 40px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 240px; column-gap: 14px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 calc(44 * var(--u)); }
+  .hero-posters { position: relative; inset: auto; margin-top: -8px; padding: 54px calc(44 * var(--u)) 40px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 240px; column-gap: 14px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 calc(44 * var(--u)); }
   .hero-posters::-webkit-scrollbar { display: none; }
+  .hero-posters .row-end { display: block; position: absolute; top: 0; width: 1px; height: 1px; scroll-snap-align: none; }
   .hero-posters li { scroll-snap-align: start; }
   .hero-posters li:nth-child(n) { margin-top: 0; }
   .hero-posters li:nth-child(even) { margin-top: 24px; }
@@ -692,9 +700,9 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .at-hero .navbar { border-radius: 0; }
   .hero { padding: 92px 0 32px; }
   .hero-nav { display: none; }
-  .hero-name { position: static; margin: 0 var(--pad); font-size: calc((100vw - 2 * var(--pad)) / 4.95); line-height: .9; white-space: normal; }
+  .hero-name { position: relative; left: auto; top: auto; margin: 0 var(--pad); font-size: calc((100vw - 2 * var(--pad)) / 4.95); line-height: .9; white-space: normal; }
   .hero-role { margin: 24px var(--pad) 0; font-size: 18px; }
-  .hero-posters { margin-top: 24px; padding: 14px var(--pad) 40px; grid-auto-columns: 62vw; scroll-padding: 0 var(--pad); }
+  .hero-posters { margin-top: -16px; padding: 54px var(--pad) 40px; grid-auto-columns: 62vw; scroll-padding: 0 var(--pad); }
   .contact-layer { inset: 66px 0 0; }
   .logo { font-size: 20px; white-space: nowrap; gap: 8px; } .logo-mark { width: 26px; height: 21px; }
   .nav-right { width: auto; gap: 8px; }
