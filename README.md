@@ -17,7 +17,7 @@ Everything you'd change lives in **`content.js`**:
 | The hero's five posters: which project, and which drawing (`arcs`, `dots`, `letter`, `petals`, `stripes`) | `posters` |
 | Dot-matrix portrait beside the About text (dot count, crop, brightness). The dots come from `about-map.js`, a small brightness map made from the photo, so the photo itself is never published. To change the photo, ask for a new map. | `about` |
 | Stat circles under "Always building" | `stats` |
-| Tools strip, service rows, big scrolling social links | `tools`, `services`, `bigLinks` |
+| Tools strip, What I Build keys (their pictures come from `tools/keys.html`), big scrolling social links | `tools`, `services`, `bigLinks` |
 | Journey timeline, oldest first (add `when: "2022"` to a stage to show a year), and the black card that ends it | `journey`, `journeyEnd` |
 | Email the contact chat sends to | `email` |
 | What the contact chat says at each step (`{name}` becomes the visitor's name) | `chat` |

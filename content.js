@@ -43,7 +43,7 @@ const SITE = {
   // Used by the hero posters, the Work list and the project detail pop-up.
   // cover: card visual — kind "phone" | "browser" | "icon"; omit for a styled text card.
   // gallery: images shown in the pop-up. summary/features come from each repo's README.
-  // `cats` must match a service `cat` below so the service rows can filter the Work list.
+  // `cats` must match a service `cat` below so the What I Build keys can filter the Work list.
   projects: [
     {
       name: "Scoop", tagline: "Your media. Your device.", platform: "Android", cats: ["mobile"],
@@ -230,11 +230,13 @@ const SITE = {
   ],
   tools: ["React", "TypeScript", "JavaScript", "Tailwind CSS", "Electron", "Python", "Firebase", "Kotlin", "Android", "Jetpack Compose", "Figma", "UI/UX Design", "Git & GitHub"],
 
+  // The big keys under "What I Build". cat: which projects a key counts and shows. The icons are part of the pictures
+  // in assets/keys, in this order, so to add, remove or reorder keys, remake those with tools/keys.html.
   services: [
-    { title: "Web", cat: "web", text: "Web apps in React and TypeScript — Doclee, Dailynx, PricePilot, PinDrop, and NexRig.", icon: "web" },
-    { title: "Mobile", cat: "mobile", text: "Native Android with Kotlin and Jetpack Compose — Scoop, Kimi, Budgie, and Gecko.", icon: "mobile" },
-    { title: "Desktop", cat: "desktop", text: "Windows apps: Zenode, a Markdown knowledge base built on Electron, and Native AI, a Python voice assistant.", icon: "desktop" },
-    { title: "AI", cat: "ai", text: "Exploring native AI experiences, across Android and desktop.", icon: "ai" },
+    { title: "Web", cat: "web" },
+    { title: "Mobile", cat: "mobile" },
+    { title: "Desktop", cat: "desktop" },
+    { title: "AI", cat: "ai" },
   ],
 
   // Rotating sticker cards (the waxyweb "testimonial" slot).

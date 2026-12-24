@@ -24,29 +24,6 @@
     return node;
   }
 
-  function svgIcon(pathD) {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.8");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    svg.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", pathD);
-    svg.appendChild(path);
-    return svg;
-  }
-
-  const ICONS = {
-    web: "M3 5h18v12H3zM3 9h18M7 21h10M12 17v4",
-    mobile: "M7 2h10v20H7zM11 18h2",
-    desktop: "M2 4h20v13H2zM8 21h8M12 17v4",
-    ai: "M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z",
-    arrow: "M7 17 17 7M9 7h8v8",
-  };
-
   /** @param {{ live?: string, source?: string }} project */
   const primaryUrl = (project) => project.live || project.source;
 
@@ -143,7 +120,7 @@
       .observe(document.querySelector(".hero-name"));
   }
 
-  /* ---------- Work: a crate of records (filterable by the service cards) ---------- */
+  /* ---------- Work: a crate of records (filterable by the What I Build keys) ---------- */
   // Pick a cover from the crate and the big sleeve swaps to it: the vinyl slides back in, the art changes,
   // and the new record slides out and spins. The sleeve and "Open project" open the project's details.
   const SWAP_MS = 280; // how long the vinyl takes to slide back into its sleeve before the art swaps
@@ -394,77 +371,157 @@
     });
   }
 
-  /* ---------- Services: cards that stack like pages as you scroll ---------- */
-  const SHOT_LAYOUTS = { 1: [[0, 0]], 2: [[-16, -5], [16, 5]], 3: [[-21, -7], [0, 0], [21, 7]] }; // [x offset %, tilt deg]
-
-  function serviceShots(projects, icon) {
-    const shots = el("div", "service-shots");
-    shots.setAttribute("aria-hidden", "true");
-    const covers = projects.filter((p) => p.cover).slice(0, 3);
-    // Nothing to show (e.g. Desktop has no screenshot yet): the category's icon, big
-    if (!covers.length) { shots.appendChild(svgIcon(ICONS[icon])); return shots; }
-    covers.forEach((p, i) => {
-      const [x, r] = SHOT_LAYOUTS[covers.length][i];
-      const frame = framedShot(p.cover, "");
-      frame.style.setProperty("--x", x);
-      frame.style.setProperty("--r", `${r}deg`);
-      if (covers.length === 3 && i === 1) frame.style.zIndex = "2"; // the middle one sits on top
-      frame.querySelector("img").addEventListener("error", () => frame.remove(), { once: true });
-      shots.appendChild(frame);
-    });
-    return shots;
-  }
+  /* ---------- What I Build: big 3D keys, one per kind of project ---------- */
+  // The pictures come from tools/keys.html, and these sizes must match it. Each layout has its keys at rest, plus a sheet
+  // per key of it sinking and turning pink. gap: px between keys; patch: width of a sinking key's picture
+  const KEY_STAGES = 6;
+  const KEY_ROW = [{ name: "row", first: 0, count: 4, w: 2400, h: 630, gap: 558, patch: 840 }];
+  const KEY_PAIRS = [ // phones: two rows of two
+    { name: "pair-1", first: 0, count: 2, w: 1080, h: 600, gap: 496, patch: 748 },
+    { name: "pair-2", first: 2, count: 2, w: 1080, h: 600, gap: 496, patch: 748 },
+  ];
+  const KEY_DOWN_MS = 110;
+  const KEY_UP_MS = 220;
+  const KEY_DEMO_MS = 1500; // left alone, the keys press themselves one after another, this far apart
+  const KEY_DEMO_HOLD_MS = 700;
 
   function renderServices() {
-    const list = document.querySelector("[data-services]");
-    const total = String(SITE.services.length).padStart(2, "0");
+    const keys = document.querySelector("[data-services]");
+    KEY_PAIRS.forEach(() => {
+      const art = el("canvas", "key-art");
+      art.setAttribute("aria-hidden", "true");
+      keys.appendChild(art);
+    });
     SITE.services.forEach((s, i) => {
       const projects = SITE.projects.filter((p) => p.cats.includes(s.cat));
-      const count = `${projects.length} project${projects.length === 1 ? "" : "s"}`;
-      // Each card jumps to the Work list, filtered to this kind of project
-      const card = el("a", `service-card s${i}`);
-      card.href = "#work";
-      card.style.setProperty("--i", i);
-      card.setAttribute("aria-label", `${s.title}: see ${count}`);
-      card.addEventListener("click", () => filterWork(s.cat, s.title));
-
-      const info = el("div", "service-info");
-      const top = el("div", "service-top");
-      top.append(el("span", "", `${String(i + 1).padStart(2, "0")} / ${total}`), el("span", "", count));
-      const title = el("div", "service-title");
-      title.append(el("h3", "", s.title), svgIcon(ICONS[s.icon]));
-      const chips = el("div", "service-chips");
-      projects.forEach((p) => chips.appendChild(el("span", "", p.name)));
-      const cta = el("span", "service-cta", `See ${s.title} projects`);
-      cta.appendChild(svgIcon(ICONS.arrow));
-      info.append(top, title, el("p", "", s.text), chips, cta);
-
-      card.append(info, serviceShots(projects, s.icon));
-      list.appendChild(card);
+      // Each key jumps to the Work list, filtered to this kind of project
+      const key = el("a", "key");
+      key.href = "#work";
+      key.style.setProperty("--i", i);
+      key.setAttribute("aria-label", `${s.title}: see ${projects.length} project${projects.length === 1 ? "" : "s"}`);
+      key.addEventListener("click", () => filterWork(s.cat, s.title));
+      key.append(el("h3", "", s.title), el("p", "", projects.map((p) => p.name).join(", ")));
+      keys.appendChild(key);
     });
   }
 
-  // As the next card slides up over a stuck one, the one underneath shrinks back and dims, like a page in a pile
-  function setupServiceStack() {
-    const cards = [...document.querySelectorAll(".service-card")];
-    if (!cards.length || reduceMotion) return;
-    let queued = false;
-    const update = () => {
-      queued = false;
-      const tops = cards.map((c) => c.getBoundingClientRect().top); // scaling is from the top edge, so tops stay true
-      const stuckAt = cards.map((c) => parseFloat(getComputedStyle(c).top) || 0);
-      cards.forEach((card, i) => {
-        let depth = 0;
-        for (let j = i + 1; j < cards.length; j++) {
-          depth += Math.min(1, Math.max(0, 1 - (tops[j] - stuckAt[j]) / card.offsetHeight));
-        }
-        card.style.setProperty("--depth", depth.toFixed(3));
-      });
+  function setupKeys() {
+    const box = document.querySelector("[data-services]");
+    const keys = [...box.querySelectorAll(".key")];
+    const canvases = [...box.querySelectorAll(".key-art")];
+    const phone = window.matchMedia("(max-width: 720px)");
+    const depth = keys.map(() => 0); // 0 = up, 1 = all the way down
+    const pictures = new Map();
+    let boards = [];
+    let down = -1; // the key being pressed
+    let held = false; // by the visitor, so the demo keeps its hands off
+    let raf = 0;
+    let last = 0;
+
+    const picture = (name) => {
+      if (!pictures.has(name)) {
+        const img = new Image();
+        img.src = `assets/keys/${name}.webp`;
+        pictures.set(name, img.decode().then(() => img));
+      }
+      return pictures.get(name);
     };
-    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
-    window.addEventListener("scroll", queue, { passive: true });
-    window.addEventListener("resize", queue);
-    update();
+
+    function draw() {
+      boards.forEach(({ canvas, layout, rest, sheets }) => {
+        const c = canvas.getContext("2d");
+        const k = canvas.width / layout.w;
+        c.drawImage(rest, 0, 0, canvas.width, canvas.height);
+        sheets.forEach((sheet, n) => {
+          const stage = Math.round(depth[layout.first + n] * KEY_STAGES);
+          if (!stage) return;
+          const x = layout.w / 2 + (n - (layout.count - 1) / 2) * layout.gap - layout.patch / 2;
+          c.drawImage(sheet, 0, (stage - 1) * layout.h, layout.patch, layout.h, x * k, 0, layout.patch * k, canvas.height);
+        });
+      });
+    }
+
+    function resize() {
+      boards.forEach(({ canvas, layout }) => {
+        canvas.width = Math.min(layout.w, Math.round(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 3)));
+        canvas.height = Math.round((canvas.width * layout.h) / layout.w);
+      });
+      draw();
+    }
+
+    async function load() {
+      const layouts = phone.matches ? KEY_PAIRS : KEY_ROW;
+      try {
+        const next = await Promise.all(layouts.map(async (layout, i) => {
+          const names = Array.from({ length: layout.count }, (_, n) => `${layout.name}-${n + 1}`);
+          const [rest, ...sheets] = await Promise.all([layout.name, ...names].map(picture));
+          return { canvas: canvases[i], layout, rest, sheets };
+        }));
+        if (layouts !== (phone.matches ? KEY_PAIRS : KEY_ROW)) return; // the screen changed size meanwhile
+        boards = next;
+        resize();
+      } catch {
+        box.classList.add("no-art"); // pictures missing: the names and links still work
+      }
+    }
+
+    function step(now) {
+      const dt = Math.min(50, now - last);
+      last = now;
+      let moving = false;
+      depth.forEach((d, i) => {
+        const to = i === down ? 1 : 0;
+        if (d === to) return;
+        depth[i] = reduceMotion || motionPaused ? to : to ? Math.min(1, d + dt / KEY_DOWN_MS) : Math.max(0, d - dt / KEY_UP_MS);
+        if (depth[i] !== to) moving = true;
+      });
+      draw();
+      raf = moving ? requestAnimationFrame(step) : 0;
+    }
+
+    function press(i) {
+      if (i === down) return;
+      down = i;
+      keys.forEach((key, n) => key.classList.toggle("is-down", n === i));
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
+    }
+
+    keys.forEach((key, i) => {
+      const hold = () => { held = true; press(i); };
+      const release = () => { held = false; press(-1); };
+      key.addEventListener("pointerenter", hold);
+      key.addEventListener("pointerdown", hold);
+      key.addEventListener("pointerleave", release); // a lifted finger leaves too
+      key.addEventListener("pointercancel", release);
+      key.addEventListener("focus", () => { if (key.matches(":focus-visible")) hold(); });
+      key.addEventListener("blur", release);
+    });
+
+    let wide = window.innerWidth;
+    window.addEventListener("resize", () => { if (window.innerWidth !== wide) { wide = window.innerWidth; resize(); } });
+    if (!("IntersectionObserver" in window)) { load(); phone.addEventListener("change", load); return; }
+
+    // The pictures wait until the section is about a screen away
+    new IntersectionObserver(([entry], observer) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      load();
+      phone.addEventListener("change", load);
+    }, { rootMargin: "100% 0px" }).observe(box);
+
+    if (reduceMotion) return;
+    let demo = 0;
+    let turn = 0;
+    new IntersectionObserver(([entry]) => {
+      clearInterval(demo);
+      if (!entry.isIntersecting) return;
+      demo = setInterval(() => {
+        if (held || motionPaused || document.hidden || !boards.length) return;
+        const i = turn++ % keys.length;
+        press(i);
+        setTimeout(() => { if (!held && down === i) press(-1); }, KEY_DEMO_HOLD_MS);
+      }, KEY_DEMO_MS);
+    }, { threshold: 0.35 }).observe(box);
   }
 
   /* ---------- Scalloped sticker shape (journey cards) ---------- */
@@ -2019,7 +2076,7 @@
   renderWork();
   renderMarquees();
   renderServices();
-  setupServiceStack();
+  setupKeys();
   renderJourney();
   renderSayHi();
   setupCraft();

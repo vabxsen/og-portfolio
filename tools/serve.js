@@ -16,6 +16,7 @@ const types = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".mp3": "audio/mpeg",
   ".txt": "text/plain; charset=utf-8",
