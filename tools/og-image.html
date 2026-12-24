@@ -13,7 +13,7 @@
   <meta charset="utf-8">
   <title>Share image</title>
   <style>
-    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #e4e7e8; }
+    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #fff; }
     /* The hero is drawn on a 1600px-wide sheet, so the frame is that wide and scaled down to 1200 */
     iframe { display: block; width: 1600px; height: 840px; border: 0; transform: scale(.75); transform-origin: 0 0; }
   </style>
@@ -31,7 +31,7 @@
       const style = frame.contentDocument.createElement("style");
       // Without the links, everything moves up into their place; the intro line grows a little to stay readable small
       style.textContent = `
-        body { background: #e4e7e8; }
+        body { background: #fff; }
         .hero { transform: translateY(calc(-36 * var(--u))); }
         .hero-nav { display: none; }
         .hero-role { width: calc(760 * var(--u)); font-size: calc(31 * var(--u)); }`;
