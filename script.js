@@ -131,6 +131,8 @@
     wave: { speed: 7.5, width: 0.5, power: 0.75 },
     oversize: 1.8, // letters are drawn this much bigger and scaled down, so they stay sharp when stretched
   };
+  let heroIsBuilt = () => {};
+  const heroBuilt = new Promise((resolve) => { heroIsBuilt = resolve; }); // heavy work further down the page waits for this
   let waveName = () => {}; // sends one wave through the name, left to right
 
   function setupNameStretch() {
@@ -1011,6 +1013,7 @@
     async function rehearse() {
       if (rehearsed || calm()) return;
       rehearsed = true;
+      await heroBuilt;
       canvas.style.opacity = 0.01;
       for (let n = 0; n < 3; n++) {
         await new Promise(requestAnimationFrame);
@@ -2623,7 +2626,7 @@
     const curtain = document.querySelector(".intro");
     const name = document.querySelector(".hero-name");
     // Plays on every page load, except for visitors who asked for less motion
-    if (!hasGsap || reduceMotion || readStore(MOTION_KEY) === "1" || !name) { curtain.remove(); return; }
+    if (!hasGsap || reduceMotion || readStore(MOTION_KEY) === "1" || !name) { curtain.remove(); heroIsBuilt(); return; }
     document.body.classList.add("is-loading");
     if (lenis) lenis.stop();
     gsap.set(name, { opacity: 0 });
@@ -2631,7 +2634,7 @@
     const canvas = el("canvas", "intro-dots");
     canvas.setAttribute("aria-hidden", "true");
     document.body.appendChild(canvas);
-    const heroBuild = prepareHeroBuild(); // the hero waits behind the curtain as a blank blueprint
+    const heroBuild = prepareHeroBuild(); // the hero waits behind the curtain, empty but for the name
     let tl = null;
     let skipped = false;
     const skip = () => { skipped = true; if (tl) tl.timeScale(4); }; // any click, tap or key fast-forwards it
@@ -2649,34 +2652,257 @@
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
 
-    // The dots copy the name's letters, so wait (briefly) for its font
+    // The dots copy the name's letters, so wait (briefly) for its font, and for the pieces the posters are built from
     const cs = getComputedStyle(name);
     const fontReady = document.fonts ? document.fonts.load(`${cs.fontWeight} 32px ${cs.fontFamily}`) : Promise.resolve();
-    Promise.race([fontReady, new Promise((r) => setTimeout(r, INTRO_FONT_WAIT_MS))])
+    Promise.race([Promise.all([fontReady, heroBuild.ready]), new Promise((r) => setTimeout(r, INTRO_FONT_WAIT_MS))])
       .then(() => { tl = playIntro(canvas, curtain, name, finish, reveal); })
       .catch(finish);
   }
 
-  /* ---------- Toolkit cursors: they build the hero after the intro, then crowd round Let's Talk ---------- */
-  // Each cursor carries a tool from SITE.tools, in the site's colours. They build what sits round the name: the posters,
-  // the intro line, then the links. `from` is where each one flies in from, as a share of the hero's
-  // width and height. The Let's Talk swarm later borrows their colours, plus Figma's magenta and a brown.
-  const BUILDERS = [
-    { tool: "React", part: ".hero-posters", label: "Posters", color: "#e95935", from: [1.06, 1.05] },
-    { tool: "TypeScript", part: ".hero-role", label: "Intro", color: "#0088cc", from: [-0.06, 1.05] },
-    { tool: "Figma", part: ".hero-nav", label: "Links", color: "#25a750", from: [1.06, 0.2] },
+  /* ---------- Hero build: after the intro, small pieces circle in the air and lock together into the posters ---------- */
+  const PIECES = {
+    seconds: 2.5,
+    columns: 11, // each poster is cut into this many columns and rows of squares, and each square into two triangles
+    rows: 15,
+    phoneColumns: 9,
+    phoneRows: 13,
+    maxPixels: 8e6, // of the canvas they're drawn on
+    slowFrameMs: 40, // if frames take longer than this, the posters just fade in instead
+  };
+
+  // Each piece knows its place on its poster (a corner aP, its middle aC), its bit of the picture (aUV), and four random
+  // numbers (aR) for its path; the last says when it flies in. uT runs from 0 (nothing) to 1 (posters whole)
+  const PIECES_VERTEX = `
+    attribute vec2 aP, aUV, aC; attribute vec4 aR;
+    uniform vec2 uSize; uniform vec4 uCloud; uniform float uT;
+    varying vec2 vUV; varying float vLight, vFlash;
+    vec3 turn(vec3 p, vec3 axis, float a) { float c = cos(a), s = sin(a); return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1. - c); }
+    void main() {
+      float p = clamp((uT - .2 - aR.w * .4) / .4, 0., 1.);
+      float home = 1. - pow(1. - pow(p, 1.8), 2.2);
+      float away = 1. - home;
+      float a = aR.x * 6.283 + uT * 2.6 + away * 1.2;
+      float r = uCloud.z * (.45 + .55 * aR.y);
+      vec3 cloud = vec3(uCloud.x + cos(a) * r, uCloud.y + (aR.z - .5) * uCloud.w + sin(a) * uCloud.w * .12, sin(a) * r * .6);
+      vec3 axis = normalize(aR.xyz - .5 + .001);
+      float spin = away * (5. + aR.z * 8. + uT * 3.);
+      float grow = smoothstep(0., .16, uT - aR.y * .08);
+      vec3 q = mix(cloud, vec3(aC, 0.), home) + turn(vec3(aP - aC, 0.), axis, spin) * mix(grow, 1., home);
+      vec3 facing = turn(vec3(0., 0., 1.), axis, spin);
+      q.xy = uCloud.xy + (q.xy - uCloud.xy) / (1. - q.z / 1500.);
+      vLight = mix(.55 + .6 * abs(facing.z + .25 * facing.y), 1., smoothstep(.8, 1., home));
+      vFlash = .6 * exp(-pow((p - .84) / .05, 2.));
+      vUV = aUV;
+      gl_Position = vec4(q.x / uSize.x * 2. - 1., 1. - q.y / uSize.y * 2., -q.z / 3000., 1.);
+    }`;
+  const PIECES_FRAGMENT = `
+    precision mediump float;
+    uniform sampler2D uArt; varying vec2 vUV; varying float vLight, vFlash;
+    void main() { gl_FragColor = vec4(mix(texture2D(uArt, vUV).rgb * vLight, vec3(1.), vFlash), 1.); }`;
+
+  /** The posters drawn side by side on one canvas. An SVG used as a picture can't see the page's fonts, so the words are drawn on after. */
+  async function drawPosterSheet(svgs, width, height) {
+    const sheet = el("canvas");
+    sheet.width = width * svgs.length;
+    sheet.height = height;
+    const ctx = sheet.getContext("2d");
+    const pictures = await Promise.all(svgs.map((svg) => {
+      const copy = svg.cloneNode(true);
+      copy.querySelectorAll("text").forEach((t) => t.remove());
+      copy.setAttribute("width", width);
+      copy.setAttribute("height", height);
+      const img = new Image();
+      img.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+      return img.decode().then(() => img);
+    }));
+    pictures.forEach((img, i) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(i * width, 0, width, height);
+      ctx.clip();
+      ctx.drawImage(img, i * width, 0, width, height);
+      ctx.translate(i * width, 0);
+      ctx.scale(width / 500, height / 700);
+      svgs[i].querySelectorAll("text").forEach((t) => {
+        const cs = getComputedStyle(t);
+        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        ctx.letterSpacing = cs.letterSpacing;
+        ctx.fillStyle = t.getAttribute("fill");
+        ctx.fillText(t.textContent, Number(t.getAttribute("x")), Number(t.getAttribute("y")));
+      });
+      ctx.restore();
+    });
+    return sheet;
+  }
+
+  /** Cuts the posters (boxes in the hero's px) into triangles that share their corners, so they close up without gaps. */
+  function cutPosters(boxes, total, cols, rows) {
+    const data = [];
+    const nudge = (i, n) => (i + (i > 0 && i < n ? (Math.random() - 0.5) * 0.75 : 0)) / n;
+    boxes.forEach((box) => {
+      const corners = range((rows + 1) * (cols + 1)).map((n) => [nudge(n % (cols + 1), cols), nudge(Math.floor(n / (cols + 1)), rows)]);
+      for (let n = 0; n < rows * cols; n++) {
+        const first = n + Math.floor(n / cols);
+        const [a, b, c, d] = [first, first + 1, first + cols + 1, first + cols + 2].map((k) => corners[k]);
+        (Math.random() < 0.5 ? [[a, b, c], [b, d, c]] : [[a, b, d], [a, d, c]]).forEach((piece) => {
+          const x = (piece[0][0] + piece[1][0] + piece[2][0]) / 3;
+          const y = (piece[0][1] + piece[1][1] + piece[2][1]) / 3;
+          // Posters fill in left to right, each from the bottom up
+          const turn = (box.order / Math.max(1, boxes.length - 1)) * 0.5 + (1 - y) * 0.28 + Math.random() * 0.22;
+          const luck = [Math.random(), Math.random(), Math.random(), turn];
+          piece.forEach(([u, v]) => data.push(box.x + u * box.w, box.y + v * box.h, (box.index + u) / total, v, box.x + x * box.w, box.y + y * box.h, ...luck));
+        });
+      }
+    });
+    return new Float32Array(data);
+  }
+
+  /** Gets the pieces ready behind the curtain. Resolves to null where they can't be drawn. */
+  async function preparePieces(hero) {
+    const svgs = [...hero.querySelectorAll(".poster svg")];
+    if (!svgs.length) return null;
+    const canvas = el("canvas", "hero-pieces");
+    canvas.setAttribute("aria-hidden", "true");
+    const gl = canvas.getContext("webgl", { antialias: true, failIfMajorPerformanceCaveat: true });
+    if (!gl) return null;
+    await Promise.all(["800 66px Archivo", "900 620px 'Archivo Expanded'"].map((font) => document.fonts.load(font)));
+
+    const phone = innerWidth <= 720;
+    const width = hero.offsetWidth;
+    const height = hero.offsetHeight;
+    const home = hero.getBoundingClientRect();
+    const boxes = svgs.map((svg, index) => {
+      const r = svg.getBoundingClientRect();
+      return { index, x: r.left - home.left, y: r.top - home.top, w: r.width, h: r.height };
+    }).filter((box) => box.x < width).map((box, order) => ({ ...box, order })); // the rest wait off screen in the swipe row
+    const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIECES.maxPixels / (width * height)));
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const sheetScale = Math.min(scale, gl.getParameter(gl.MAX_TEXTURE_SIZE) / (boxes[0].w * svgs.length + svgs.length));
+    const sheet = await drawPosterSheet(svgs, Math.round(boxes[0].w * sheetScale), Math.round(boxes[0].h * sheetScale));
+    const data = cutPosters(boxes, svgs.length, phone ? PIECES.phoneColumns : PIECES.columns, phone ? PIECES.phoneRows : PIECES.rows);
+
+    const program = gl.createProgram();
+    [[gl.VERTEX_SHADER, PIECES_VERTEX], [gl.FRAGMENT_SHADER, PIECES_FRAGMENT]].forEach(([type, source]) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    });
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    [["aP", 2, 0], ["aUV", 2, 2], ["aC", 2, 4], ["aR", 4, 6]].forEach(([name, size, offset]) => {
+      const at = gl.getAttribLocation(program, name);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 40, offset * 4);
+    });
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+    [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]
+      .forEach(([key, value]) => gl.texParameteri(gl.TEXTURE_2D, key, value));
+    gl.enable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    // They circle in front of where the posters will hang: middle x and y, reach across, reach up and down
+    const top = Math.min(...boxes.map((b) => b.y));
+    const bottom = Math.max(...boxes.map((b) => b.y + b.h));
+    gl.uniform2f(gl.getUniformLocation(program, "uSize"), width, height);
+    gl.uniform4f(gl.getUniformLocation(program, "uCloud"), width / 2, (top + bottom) / 2, width * 0.5, (bottom - top) * 0.85);
+    const time = gl.getUniformLocation(program, "uT");
+    const draw = (t) => {
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform1f(time, t);
+      gl.drawArrays(gl.TRIANGLES, 0, data.length / 10);
+    };
+    draw(0); // the first draw is the slow one, so it happens behind the curtain
+    return {
+      canvas,
+      draw,
+      fits: () => hero.offsetWidth === width && hero.offsetHeight === height && !gl.isContextLost(),
+      remove() {
+        canvas.remove();
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      },
+    };
+  }
+
+  /** Hides what sits round the hero's name while the intro plays; play() then builds it. */
+  function prepareHeroBuild() {
+    const hero = document.querySelector(".hero");
+    const list = hero.querySelector(".hero-posters");
+    const words = hero.querySelectorAll(".hero-role, .hero-nav");
+    gsap.set([list, words], { opacity: 0 });
+    let pieces = null;
+    let started = false;
+    const ready = preparePieces(hero).then((made) => {
+      if (made && started) made.remove(); // too late: the hero is already there
+      else pieces = made;
+    }).catch(() => {});
+
+    function play(fast) {
+      if (started) return;
+      started = true;
+      const box = hero.getBoundingClientRect();
+      // Reloaded further down the page: nobody would see the build, so just show the hero
+      if (box.bottom < 0 || box.top > innerHeight) {
+        gsap.set([list, words], { clearProps: "opacity" });
+        if (pieces) pieces.remove();
+        heroIsBuilt();
+        return;
+      }
+      if (pieces && !pieces.fits()) { pieces.remove(); pieces = null; } // the window changed size since
+      const speedUp = () => tl.timeScale(4); // a click, tap, key or scroll fast-forwards it
+      const hurry = ["pointerdown", "keydown", "scroll"];
+      const tl = gsap.timeline({
+        onComplete: () => {
+          if (pieces) pieces.remove();
+          hero.classList.remove("is-building");
+          gsap.set([list, words], { clearProps: "opacity,transform" });
+          hurry.forEach((type) => window.removeEventListener(type, speedUp));
+          waveName(); // shows that the name can move
+          heroIsBuilt();
+        },
+      });
+      let wordsAt = 0.35;
+      if (pieces) {
+        hero.classList.add("is-building");
+        hero.prepend(pieces.canvas);
+        const state = { t: 0 };
+        let frames = 0;
+        let since = 0;
+        const step = () => {
+          pieces.draw(state.t);
+          if (++frames === 4) since = performance.now();
+          if (frames === 16 && performance.now() - since > PIECES.slowFrameMs * 12) tl.seek("whole");
+        };
+        tl.to(state, { t: 1, duration: PIECES.seconds, ease: "none", onUpdate: step })
+          .addLabel("whole")
+          .to(list, { opacity: 1, duration: 0.35, ease: "none" }); // same picture, so all that fades in is the shadows
+        wordsAt = PIECES.seconds * 0.55; // once the cloud has thinned out
+      } else {
+        tl.fromTo(list, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0.25);
+        tl.to({}, { duration: 0.4 }); // the name can only do its wave once the curtain is gone
+      }
+      // Only a fade: sliding them as well makes the browser stop to prepare that, right in the middle of the build
+      tl.to(words, { opacity: 1, duration: 0.6, ease: "power2.out", stagger: 0.08 }, wordsAt);
+      if (fast) tl.timeScale(3);
+      hurry.forEach((type) => window.addEventListener(type, speedUp, { passive: true }));
+    }
+    return { ready, play };
+  }
+
+  /* ---------- Toolkit cursors: they crowd round Let's Talk ---------- */
+  // Three carry a tool from SITE.tools, in the site's colours. The rest borrow those, plus Figma's magenta and a brown.
+  const TOOL_CURSORS = [
+    { tool: "React", color: "#e95935" },
+    { tool: "TypeScript", color: "#0088cc" },
+    { tool: "Figma", color: "#25a750" },
   ];
-  const CURSOR_COLORS = BUILDERS.map((b) => b.color).concat("#d747a7", "#ab6349");
+  const CURSOR_COLORS = TOOL_CURSORS.map((c) => c.color).concat("#d747a7", "#ab6349");
   const CURSOR_PATH = "M2 2V19L6 15L9 22L11.5 21L8.5 14.2H14Z"; // a classic pointer, tip at (2, 2)
-  const BUILD_SPEED = 1.5; // plays the whole cursor build this many times faster (1 = the timings below as written)
-  const BUILD_START_S = 0.15;
-  const BUILD_STAGGER_S = 0.18;
-  const BUILD_FLY_S = 0.6;
-  const BUILD_HOP_S = 0.08; // the cursor jumping to the start of the next line
-  const BUILD_SWEEP_PX_S = 2400; // how fast it runs along a line while the words appear behind it
-  const BUILD_SWEEP_MIN_S = 0.2;
-  const FRAME_INSET = 8; // wireframes stay this far inside the hero's edges
-  const FRAME_TAG_ROOM = 28; // space a name tag needs above its frame
   const SWARM_SIZE = 11;
   const SWARM_SIZE_PHONE = 7;
 
@@ -2690,166 +2916,9 @@
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", CURSOR_PATH);
     svg.appendChild(path);
-    cursor.append(el("span", "tool-ripple"), svg);
+    cursor.appendChild(svg);
     if (label) cursor.appendChild(el("span", "tool-cursor-label", label));
     return cursor;
-  }
-
-  /** A dashed blueprint frame over `target` (in `hero`'s coordinates), with a name tag and corner handles. */
-  function buildFrame(layer, hero, target, label) {
-    const box = hero.getBoundingClientRect();
-    // Text is measured across by its words, not its box (the headline's box spans the whole width), but top to bottom
-    // by its box: the words' own boxes run taller than the lines, so frames on stacked lines would overlap
-    const range = document.createRange();
-    range.selectNodeContents(target);
-    const own = target.getBoundingClientRect();
-    const words = range.getBoundingClientRect();
-    const r = target.matches("h1, p") ? { left: words.left, right: words.right, top: own.top, height: own.height } : own;
-    const left = Math.max(FRAME_INSET, r.left - box.left - FRAME_INSET);
-    const right = Math.min(box.width - FRAME_INSET, r.right - box.left + FRAME_INSET);
-    const top = r.top - box.top - FRAME_INSET;
-    const frame = el("div", target.matches(".talk-sticker") ? "build-frame round" : "build-frame");
-    Object.assign(frame.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${r.height + FRAME_INSET * 2}px` });
-    frame.append(el("span", "build-tag", label), el("i", "h-tl"), el("i", "h-tr"), el("i", "h-bl"), el("i", "h-br"));
-    layer.appendChild(frame);
-    return frame;
-  }
-
-  /**
-   * Name tags sit above their frames, as in a design tool. Where that would hit another frame or the hero's top edge,
-   * a tag goes below its frame instead, and inside it as a last resort.
-   */
-  function placeTags(frames) {
-    const rects = frames.map((f) => ({ l: f.offsetLeft, t: f.offsetTop, r: f.offsetLeft + f.offsetWidth, b: f.offsetTop + f.offsetHeight }));
-    const clear = (band, self) => band.t >= 0 && rects.every((o, j) => j === self || band.b <= o.t || band.t >= o.b || band.r <= o.l || band.l >= o.r);
-    frames.forEach((frame, i) => {
-      const { l, t, b } = rects[i];
-      const r = l + frame.querySelector(".build-tag").offsetWidth + 4;
-      if (clear({ l, r, t: t - FRAME_TAG_ROOM, b: t }, i)) return;
-      frame.classList.add(clear({ l, r, t: b, b: b + FRAME_TAG_ROOM }, i) ? "tag-below" : "tag-inside");
-    });
-  }
-
-  /** Where a cursor lands on its frame: its top-left corner, just past a name tag inside it, or a round frame's rim. */
-  function frameTarget(frame) {
-    if (frame.classList.contains("round")) return { x: frame.offsetLeft + frame.offsetWidth * 0.16, y: frame.offsetTop + frame.offsetHeight * 0.16 };
-    if (!frame.classList.contains("tag-inside")) return { x: frame.offsetLeft + 14, y: frame.offsetTop + 14 };
-    const tag = frame.querySelector(".build-tag");
-    return { x: frame.offsetLeft + tag.offsetLeft + tag.offsetWidth + 10, y: frame.offsetTop + 12 };
-  }
-
-  /** Words grouped into the lines they sit on, top to bottom; positions are relative to `box`. */
-  function wordLines(words, box) {
-    const lines = [];
-    words.forEach((node) => {
-      const r = node.getBoundingClientRect();
-      const left = r.left - box.left;
-      const line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
-      if (line) {
-        line.items.push({ node, left });
-        line.right = Math.max(line.right, r.right - box.left);
-      } else {
-        lines.push({ top: r.top, y: r.top + r.height / 2 - box.top, left, right: r.right - box.left, items: [{ node, left }] });
-      }
-    });
-    return lines.sort((a, b) => a.top - b.top);
-  }
-
-  /** The cursor hops to `from`, then runs to `to`; each item renders as the cursor passes it. Returns when it's done. */
-  function sweep(tl, cursor, items, { from, to, y }, start, fromVars, toVars) {
-    const dur = Math.max(BUILD_SWEEP_MIN_S, (to - from) / BUILD_SWEEP_PX_S);
-    const run = start + BUILD_HOP_S;
-    tl.to(cursor, { x: from, y, duration: BUILD_HOP_S, ease: "power2.inOut" }, start)
-      .to(cursor, { x: to, duration: dur, ease: "none" }, run);
-    items.forEach(({ node, left }) => {
-      tl.fromTo(node, { ...fromVars }, { ...toVars }, run + (Math.max(0, left - from) / Math.max(1, to - from)) * dur);
-    });
-    return run + dur;
-  }
-
-  /** The cursor writes `part` out line by line, the words appearing behind it. Returns when it's done. */
-  function writeText(tl, cursor, part, box, start) {
-    const words = splitHeadlineWords(part).filter((word) => !word.classList.contains("sr-only")); // nothing to see
-    gsap.set(words, { opacity: 0 });
-    tl.set(part, { opacity: 1 }, start);
-    return wordLines(words, box).reduce((t, line) =>
-      sweep(tl, cursor, line.items, { from: line.left, to: line.right, y: line.y }, t, { opacity: 0 }, { opacity: 1, duration: 0.18 }), start);
-  }
-
-  /** One cursor's job: fly to its frame and click it, then write or render its part. */
-  function buildPart(tl, layer, box, { b, part, frame }, i) {
-    const cursor = toolCursor(b.color, b.tool);
-    layer.appendChild(cursor);
-    const to = frameTarget(frame);
-    const at = BUILD_START_S + i * BUILD_STAGGER_S;
-    const click = at + BUILD_FLY_S;
-    gsap.set(cursor, { x: b.from[0] * box.width, y: b.from[1] * box.height });
-    tl.to(cursor, { x: to.x, duration: BUILD_FLY_S, ease: "power2.out" }, at)
-      .to(cursor, { y: to.y, duration: BUILD_FLY_S, ease: "power3.out" }, at) // different eases curve the path
-      .to(cursor.querySelector(".tool-cursor-arrow"), { scale: 0.8, duration: 0.08, yoyo: true, repeat: 1 }, click)
-      .fromTo(cursor.querySelector(".tool-ripple"), { scale: 0, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 0.45, ease: "power2.out" }, click)
-      .add(() => frame.classList.add("selected"), click);
-    // Text is written out line by line, posters go up one by one, anything else just renders in
-    const start = click + 0.1;
-    let done = start + 0.4;
-    const posters = part.querySelectorAll(".poster");
-    if (part.matches("h1, p")) done = writeText(tl, cursor, part, box, start);
-    else if (posters.length) {
-      const stagger = 0.12;
-      const width = frame.offsetWidth - 28;
-      done = start + 0.6 + stagger * (posters.length - 1);
-      gsap.set(posters, { opacity: 0 });
-      tl.set(part, { opacity: 1 }, start)
-        .fromTo(posters, { opacity: 0, y: 70, rotate: 3 }, { opacity: 1, y: 0, rotate: 0, duration: 0.6, ease: "back.out(1.5)", stagger }, start)
-        .to(cursor, { x: `+=${width}`, duration: done - start, ease: "power1.inOut" }, start);
-    } else tl.fromTo(part, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, start);
-    tl.to(frame, { opacity: 0, duration: 0.3 }, done);
-    return { cursor, done: done + 0.3 };
-  }
-
-  // Hides the hero's parts while the intro plays; play() then has the cursors build them back.
-  function prepareHeroBuild() {
-    const hero = document.querySelector(".hero");
-    const parts = BUILDERS.map((b) => hero.querySelector(b.part)).filter(Boolean);
-    gsap.set(parts, { opacity: 0 });
-    let started = false;
-    return {
-      play(fast) {
-        if (started) return;
-        started = true;
-        const box = hero.getBoundingClientRect();
-        // Reloaded further down the page: nobody would see the build, so just show the hero
-        if (box.bottom < 0 || box.top > innerHeight) { gsap.set(parts, { clearProps: "opacity" }); return; }
-        const layer = el("div", "cursor-layer");
-        layer.setAttribute("aria-hidden", "true");
-        hero.appendChild(layer);
-        hero.classList.add("is-building");
-        const speedUp = () => tl.timeScale(4); // a click, tap or key during the build fast-forwards it too
-        const tl = gsap.timeline({
-          onComplete: () => {
-            layer.remove();
-            hero.classList.remove("is-building");
-            waveName(); // shows that the name can move
-            window.removeEventListener("scroll", speedUp);
-            window.removeEventListener("pointerdown", speedUp);
-            window.removeEventListener("keydown", speedUp);
-          },
-        });
-        const jobs = BUILDERS.map((b) => ({ b, part: hero.querySelector(b.part) }))
-          .filter(({ part }) => part && part.offsetWidth) // the links are hidden on phones
-          .map((job) => ({ ...job, frame: buildFrame(layer, hero, hero.querySelector(job.b.outline || job.b.part), job.b.label) }));
-        placeTags(jobs.map((job) => job.frame).filter((frame) => !frame.classList.contains("round")));
-        const built = jobs.map((job, i) => buildPart(tl, layer, box, job, i));
-        const end = Math.max(...built.map((job) => job.done));
-        tl.to(built.map((job) => job.cursor), { x: "+=28", y: "-=18", opacity: 0, duration: 0.4, stagger: 0.05 }, end - 0.2)
-          .set(parts, { clearProps: "opacity,transform" })
-          .set(hero.querySelectorAll(".hero-role .word, .poster"), { clearProps: "opacity,transform" });
-        tl.timeScale(fast ? 3 : BUILD_SPEED);
-        window.addEventListener("scroll", speedUp, { passive: true });
-        window.addEventListener("pointerdown", speedUp);
-        window.addEventListener("keydown", speedUp);
-      },
-    };
   }
 
   // The first time Let's Talk in the craft section is fully on screen, the cursors crowd round it, pointing at it
@@ -2878,12 +2947,12 @@
     const tl = gsap.timeline({ onComplete: () => layer.remove() });
     for (let i = 0; i < count; i++) {
       // Round the right side, under the button and up the left, clear of the words above it.
-      // The builders come back, spread round the ring so their name tags don't collide.
+      // The named ones are spread round the ring so their tags don't collide.
       const a = lerp(-0.2, 1.2, i / (count - 1)) * Math.PI;
       const rx = t.width / 2 + 30 + (i % 2) * 18;
       const ry = t.height / 2 + 22 + (i % 3) * 10;
-      const builder = i % 3 === 0 ? BUILDERS[i / 3] : null;
-      const cursor = builder ? toolCursor(builder.color, builder.tool) : toolCursor(CURSOR_COLORS[i % CURSOR_COLORS.length], "");
+      const named = i % 3 === 0 ? TOOL_CURSORS[i / 3] : null;
+      const cursor = named ? toolCursor(named.color, named.tool) : toolCursor(CURSOR_COLORS[i % CURSOR_COLORS.length], "");
       if (Math.cos(a) < -0.3) cursor.classList.add("tag-left"); // left of the button: the tag goes on the outer side
       layer.appendChild(cursor);
       cursors.push(cursor);
