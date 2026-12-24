@@ -59,9 +59,10 @@ img { display: block; }
 @keyframes slide { to { transform: translateX(-100%); } }
 
 /* ============ Intro on every page load (dots spell the name while pieces build the posters) ============ */
-/* Covers the page, in the hero's white, until both are ready to start */
-.intro { position: fixed; inset: 0; z-index: 1000; background: var(--panel); }
-.intro-dots { position: fixed; inset: 0; z-index: 1001; width: 100%; height: 100%; pointer-events: none; }
+.intro { position: fixed; inset: 0; z-index: 1000; background: #000; }
+/* Difference blending keeps the white dots visible on anything: white on the black, black on the white page */
+.intro-dots { position: fixed; inset: 0; z-index: 1001; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: difference; }
+.hero-pieces { position: absolute; left: 0; z-index: 1002; pointer-events: none; }
 body.is-loading { overflow: hidden; }
 
 /* ============ Navbar ============ */
@@ -167,9 +168,6 @@ body.is-loading { overflow: hidden; }
 .hero-posters { position: absolute; left: calc(44 * var(--u)); right: calc(44 * var(--u)); top: calc(392 * var(--u) - var(--lift)); display: grid; grid-template-columns: repeat(5, 288fr); column-gap: calc(18 * var(--u)); align-items: start; list-style: none; }
 .hero-posters li { position: relative; will-change: transform; }
 .hero-posters .row-end { display: none; }
-/* The pieces that build the posters during the intro (script.js) fly behind the text */
-.hero.is-building { isolation: isolate; }
-.hero-pieces { position: absolute; left: 0; top: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
 /* The posters hang at three heights */
 .hero-posters li:nth-child(odd) { margin-top: calc(156 * var(--u)); }
 .hero-posters li:nth-child(2), .hero-posters li:nth-child(5) { margin-top: calc(78 * var(--u)); }

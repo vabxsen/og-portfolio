@@ -2516,6 +2516,8 @@
   /* ---------- Intro (every page load): a dot swarm spells the name while small pieces build the posters ---------- */
   const INTRO_ROWS = 14; // dots across the height of a capital letter
   const INTRO_WAIT_MS = 1200; // longest we wait for the fonts and the pieces before starting anyway
+  const INTRO_LIFT_AT_S = 1.15; // when the black starts to lift off the page
+  const INTRO_LIFT_S = 0.55;
   const TAU = Math.PI * 2;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -2569,13 +2571,13 @@
   }
 
   /** Draws the swarm on `canvas`, right where the name sits, and returns the timeline, so a tap can speed it up. */
-  function playIntro(canvas, name, done) {
+  function playIntro(canvas, curtain, name, done) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = getComputedStyle(name).color;
+    ctx.fillStyle = "#fff"; // black once it is over the white page (see .intro-dots in style.css)
     const box = name.getBoundingClientRect();
     const { points, width, radius } = sampleNameDots(name, dpr);
     const dots = scatterDots(points, width, (p) => ({ x: box.left + p.x, y: box.top + p.y }));
@@ -2597,12 +2599,13 @@
       ctx.fill();
     };
 
-    // Swarm in → shimmer → solid name fades in
+    // Swarm in → shimmer → the black wipes away upwards → solid name fades in
     return gsap.timeline({ onUpdate: draw, onComplete: done })
       .to(state, { form: 1, duration: 0.95, ease: "none" })
       .to(state, { shine: 1.3, duration: 0.4, ease: "power1.inOut" }, "-=0.15")
-      .to(name, { opacity: 1, duration: 0.2 }, "-=0.2")
-      .to(canvas, { opacity: 0, duration: 0.2 }, "<0.05");
+      .fromTo(curtain, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", duration: INTRO_LIFT_S, ease: "power2.inOut" }, INTRO_LIFT_AT_S)
+      .to(name, { opacity: 1, duration: 0.2 }, "-=0.05")
+      .to(canvas, { opacity: 0, duration: 0.2 }, "<");
   }
 
   function runIntro() {
@@ -2620,15 +2623,16 @@
     const heroBuild = prepareHeroBuild(); // the hero waits behind the curtain, empty
     let tl = null;
     let skipped = false;
-    const skip = () => { skipped = true; if (tl) tl.timeScale(4); }; // any click, tap or key fast-forwards it
+    const skip = () => { // any click, tap or key fast-forwards it
+      skipped = true;
+      if (tl) tl.timeScale(4);
+      heroBuild.hurry();
+    };
     let left = 2;
     const landed = () => { // called by the name and by the posters, whichever order they finish in
       left -= 1;
       if (left) return;
-      waveName(); // shows that the name can move
-      heroIsBuilt();
-    };
-    const finish = () => {
+      heroBuild.clear();
       canvas.remove();
       curtain.remove();
       gsap.set(name, { clearProps: "opacity" });
@@ -2636,7 +2640,8 @@
       if (lenis) lenis.start();
       window.removeEventListener("pointerdown", skip);
       window.removeEventListener("keydown", skip);
-      landed();
+      waveName(); // shows that the name can move
+      heroIsBuilt();
     };
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
@@ -2647,18 +2652,16 @@
     Promise.race([Promise.all([fontReady, heroBuild.ready]), new Promise((r) => setTimeout(r, INTRO_WAIT_MS))])
       .catch(() => {})
       .then(() => {
-        heroBuild.play(skipped, landed);
-        if (name.getBoundingClientRect().bottom < 0) { finish(); return; } // reloaded further down the page
-        gsap.to(curtain, { opacity: 0, duration: 0.2 });
-        tl = playIntro(canvas, name, finish);
-        if (skipped) tl.timeScale(4);
-      })
-      .catch(finish);
+        heroBuild.play(landed);
+        if (name.getBoundingClientRect().bottom < 0) { landed(); return; } // reloaded further down the page
+        tl = playIntro(canvas, curtain, name, landed);
+        if (skipped) skip();
+      });
   }
 
   /* ---------- Hero build: while the dots spell the name, small pieces circle in the air and lock together into the posters ---------- */
   const PIECES = {
-    seconds: 1.5,
+    seconds: 1.7,
     columns: 11, // each poster is cut into this many columns and rows of squares, and each square into two triangles
     rows: 15,
     phoneColumns: 9,
@@ -2838,55 +2841,47 @@
       else pieces = made;
     }).catch(() => {});
 
+    let tl = null;
+
     /** @param {() => void} done runs once the posters hang */
-    function play(fast, done) {
-      if (started) return;
+    function play(done) {
       started = true;
+      gsap.set(words, { opacity: 1 }); // they show as the black lifts
       const box = hero.getBoundingClientRect();
       // Reloaded further down the page: nobody would see the build, so just show the hero
-      if (box.bottom < 0 || box.top > innerHeight) {
-        gsap.set([list, words], { clearProps: "opacity" });
-        if (pieces) pieces.remove();
-        done();
-        return;
-      }
+      if (box.bottom < 0 || box.top > innerHeight) { done(); return; }
       if (pieces && !pieces.fits()) { pieces.remove(); pieces = null; } // the window changed size since
-      const speedUp = () => tl.timeScale(4); // a click, tap, key or scroll fast-forwards it
-      const hurry = ["pointerdown", "keydown", "scroll"];
-      const tl = gsap.timeline({
-        onComplete: () => {
-          if (pieces) pieces.remove();
-          hero.classList.remove("is-building");
-          gsap.set([list, words], { clearProps: "opacity,transform" });
-          hurry.forEach((type) => window.removeEventListener(type, speedUp));
-          done();
-        },
-      });
-      let wordsAt = 0.3;
-      if (pieces) {
-        hero.classList.add("is-building");
-        hero.prepend(pieces.canvas);
-        const state = { t: 0 };
-        let frames = 0;
-        let since = 0;
-        const step = () => {
-          pieces.draw(state.t);
-          if (++frames === 4) since = performance.now();
-          if (frames === 16 && performance.now() - since > PIECES.slowFrameMs * 12) tl.seek("whole");
-        };
-        tl.to(state, { t: 1, duration: PIECES.seconds, ease: "none", onUpdate: step })
-          .addLabel("whole")
-          .to(list, { opacity: 1, duration: 0.25, ease: "none" }); // same picture, so all that fades in is the shadows
-        wordsAt = PIECES.seconds * 0.55; // once the cloud has thinned out
-      } else {
-        tl.fromTo(list, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0.25);
-      }
-      // Only a fade: sliding them as well makes the browser stop to prepare that, right in the middle of the build
-      tl.to(words, { opacity: 1, duration: 0.5, ease: "power2.out", stagger: 0.08 }, wordsAt);
-      if (fast) tl.timeScale(3);
-      hurry.forEach((type) => window.addEventListener(type, speedUp, { passive: true }));
+      // Without the pieces, the posters fade in as the black lifts
+      const fadeIn = (wait) => {
+        tl = gsap.timeline({ onComplete: done })
+          .fromTo(list, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, Math.max(0, wait));
+      };
+      if (!pieces) { fadeIn(INTRO_LIFT_AT_S); return; }
+      // On top of the black, exactly over the hero
+      Object.assign(pieces.canvas.style, { top: `${box.top + scrollY}px`, width: `${box.width}px`, height: `${box.height}px` });
+      document.body.append(pieces.canvas);
+      const state = { t: 0 };
+      let frames = 0;
+      let since = 0;
+      const step = () => {
+        pieces.draw(state.t);
+        if (++frames === 4) since = performance.now();
+        if (frames !== 16 || performance.now() - since < PIECES.slowFrameMs * 12) return;
+        tl.kill();
+        pieces.canvas.remove();
+        fadeIn(INTRO_LIFT_AT_S - tl.time());
+      };
+      tl = gsap.timeline({ onComplete: done })
+        .to(state, { t: 1, duration: PIECES.seconds, ease: "none", onUpdate: step })
+        .set(list, { opacity: 1 })
+        .to(pieces.canvas, { opacity: 0, duration: 0.2, ease: "none" }, Math.max(PIECES.seconds, INTRO_LIFT_AT_S + INTRO_LIFT_S));
     }
-    return { ready, play };
+
+    function clear() {
+      if (pieces) pieces.remove();
+      gsap.set([list, words], { clearProps: "opacity,transform" });
+    }
+    return { ready, play, clear, hurry: () => { if (tl) tl.timeScale(4); } };
   }
 
   /* ---------- Toolkit cursors: they crowd round Let's Talk ---------- */
