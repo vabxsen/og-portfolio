@@ -380,6 +380,7 @@
     { name: "pair-1", first: 0, count: 2, w: 1080, h: 600, zoom: 1333, cell: 748 },
     { name: "pair-2", first: 2, count: 2, w: 1080, h: 600, zoom: 1333, cell: 748 },
   ];
+  const KEY_VERSION = 2; // raise it whenever the pictures change, as browsers keep them for a week
   const KEY_LENS = 2.45;
   const KEY_DISTANCE = Math.hypot(13.9, 10);
   const KEY_CAMERA = { down: 13.9 / KEY_DISTANCE, ahead: 10 / KEY_DISTANCE, shift: 0.006 };
@@ -452,11 +453,108 @@
     };
   }
 
+  // A deep keyboard "thock", made here rather than loaded. A key landing is a handful of low notes from the case that die
+  // away within a few hundredths of a second, plus the soft tick of plastic meeting plastic
+  const KEY_SOUND = {
+    down: { notes: [[178, 0.8, 0.042], [268, 0.85, 0.034], [415, 0.85, 0.023], [700, 0.6, 0.014], [1190, 0.3, 0.008]], tick: 0.2, volume: 0.6 },
+    up: { notes: [[300, 0.8, 0.02], [470, 0.7, 0.015], [820, 0.4, 0.009], [1500, 0.2, 0.005]], tick: 0.35, volume: 0.17 },
+    pitch: [1, 1.07, 0.94, 0.88], // each key has its own
+  };
+  const KEY_SOUND_KEY = "vs-key-sound"; // "off" once the visitor mutes the keys
+
+  function thock(audio, { notes, tick }) { // notes: [pitch in Hz, loudness, seconds to die away]
+    const rate = audio.sampleRate;
+    const buffer = audio.createBuffer(1, Math.ceil(rate * 0.26), rate);
+    const wave = buffer.getChannelData(0);
+    let soft = 0;
+    let top = 0;
+    for (let n = 0; n < wave.length; n++) {
+      const t = n / rate;
+      let v = 0;
+      for (const [hz, loud, fade] of notes) v += loud * Math.exp(-t / fade) * Math.sin(2 * Math.PI * hz * t * (1 + 0.05 * Math.exp(-t / 0.012)));
+      soft += (Math.random() * 2 - 1 - soft) * 0.22; // noise with the harsh top taken off
+      v += tick * 3 * soft * Math.exp(-t / 0.004);
+      wave[n] = v * Math.min(1, t / 0.0006) * Math.min(1, (0.26 - t) / 0.02);
+      top = Math.max(top, Math.abs(wave[n]));
+    }
+    for (let n = 0; n < wave.length; n++) wave[n] *= 0.9 / top;
+    return buffer;
+  }
+
+  function setupKeySound(section) {
+    const Audio_ = window.AudioContext || window.webkitAudioContext;
+    const silent = { play() {}, rest() {} };
+    if (!Audio_) return silent;
+    let on = readStore(KEY_SOUND_KEY) !== "off";
+    let audio = null;
+    let sounds = null;
+    let away = true; // the section is off screen
+    let allowed = false;
+    let missed = null; // a press made before the browser allowed sound
+
+    const button = el("button", "key-sound");
+    button.type = "button";
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+    function show() {
+      button.setAttribute("aria-pressed", String(on));
+      button.setAttribute("aria-label", "Key sounds");
+      button.title = on ? "Mute the keys" : "Unmute the keys";
+    }
+    show();
+    section.append(button);
+
+    function play(name, i) {
+      if (!on) return;
+      if (!audio) { missed = { name, i, at: performance.now() }; return; }
+      const { volume } = KEY_SOUND[name];
+      const source = audio.createBufferSource();
+      const gain = audio.createGain();
+      source.buffer = sounds[name];
+      source.playbackRate.value = KEY_SOUND.pitch[i % KEY_SOUND.pitch.length] * (0.98 + Math.random() * 0.04); // no two alike
+      gain.gain.value = volume * (0.9 + Math.random() * 0.2);
+      source.connect(gain).connect(audio.destination);
+      source.start(audio.currentTime + 0.02); // about when the key gets there
+    }
+
+    // Browsers keep a page silent until the visitor clicks, taps or presses a key
+    function unlock(e) {
+      if (!on || (e.type === "pointerdown" && e.pointerType !== "mouse")) return; // a finger only counts once it lifts
+      if (!audio) {
+        try { audio = new Audio_({ latencyHint: "interactive" }); } catch { return; }
+        sounds = { down: thock(audio, KEY_SOUND.down), up: thock(audio, KEY_SOUND.up) };
+        if (e.type === "pointerup" && missed && missed.name === "down" && performance.now() - missed.at < 600) play("down", missed.i);
+        missed = null;
+      }
+      if (audio.state === "running" || (allowed && away)) return;
+      audio.resume().then(() => {
+        allowed = true;
+        if (away) audio.suspend();
+      }).catch(() => { /* still not allowed: stay silent */ });
+    }
+    ["pointerdown", "pointerup", "keydown"].forEach((type) => document.addEventListener(type, unlock, { capture: true, passive: true }));
+
+    button.addEventListener("click", (e) => {
+      on = !on;
+      writeStore(KEY_SOUND_KEY, on ? "on" : "off");
+      show();
+      if (on) { unlock(e); play("down", 0); } // so they hear what they turned on
+    });
+
+    return {
+      play,
+      rest(gone) { // the audio engine sleeps while the section is off screen
+        away = gone;
+        if (allowed) (away ? audio.suspend() : audio.resume()).catch(() => {});
+      },
+    };
+  }
+
   function setupKeys() {
     const list = document.querySelector("[data-services]");
     const section = list.closest(".services");
     const links = [...list.querySelectorAll(".key")];
     const title = setupTyping(section.querySelector(".label"));
+    const sound = setupKeySound(section);
     const canvas = el("canvas", "key-art");
     canvas.setAttribute("aria-hidden", "true");
     section.prepend(canvas);
@@ -585,8 +683,8 @@
       const layouts = phone.matches ? KEY_PAIRS : KEY_ROW;
       try {
         const next = await Promise.all(layouts.map(async (layout) => {
-          const all = (kind) => Promise.all(Array.from({ length: layout.count }, (_, n) => picture(`assets/keys/${layout.name}-${kind}-${n + 1}.webp`)));
-          const [base, cutouts, lights] = await Promise.all([picture(`assets/keys/${layout.name}-board.webp`), all("key"), all("light")]);
+          const all = (kind) => Promise.all(Array.from({ length: layout.count }, (_, n) => picture(`assets/keys/${layout.name}-${kind}-${n + 1}.webp?v=${KEY_VERSION}`)));
+          const [base, cutouts, lights] = await Promise.all([picture(`assets/keys/${layout.name}-board.webp?v=${KEY_VERSION}`), all("key"), all("light")]);
           return { layout, base, cutouts, lights };
         }));
         await document.fonts.ready;
@@ -933,10 +1031,27 @@
     }
 
     links.forEach((link, i) => {
-      const hold = () => { held = true; press(i); };
-      const release = () => { held = false; press(-1); };
+      let since = 0;
+      const hold = () => {
+        held = true;
+        if (down === i && since) return;
+        since = performance.now();
+        press(i);
+        sound.play("down", i);
+      };
+      const release = () => {
+        held = false;
+        if (since && down === i) sound.play("up", i);
+        since = 0;
+        press(-1);
+      };
       link.addEventListener("pointerenter", hold);
-      link.addEventListener("pointerdown", hold);
+      link.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "mouse" || !since || performance.now() - since < 120) { hold(); return; }
+        // Clicking a key the mouse already holds down: it hops and lands again
+        if (!calm()) { keys[i].v += 12; start(); }
+        sound.play("down", i);
+      });
       link.addEventListener("pointerleave", release); // a lifted finger leaves too
       link.addEventListener("pointercancel", release);
       link.addEventListener("focus", () => { if (link.matches(":focus-visible")) hold(); });
@@ -975,6 +1090,7 @@
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       clearInterval(demo);
+      sound.rest(!visible);
       if (!visible) { title.reset(); return; }
       start();
       if (reduceMotion) return;
