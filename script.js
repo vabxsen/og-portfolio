@@ -2513,11 +2513,9 @@
     document.querySelector("[data-clear-filter]").addEventListener("click", () => filterWork(null));
   }
 
-  /* ---------- Intro (every page load): a dot swarm spells the name, then settles into the hero's ---------- */
+  /* ---------- Intro (every page load): a dot swarm spells the name while small pieces build the posters ---------- */
   const INTRO_ROWS = 14; // dots across the height of a capital letter
-  const INTRO_WIDTH = 0.86; // the spelled-out name spans this share of the screen width…
-  const INTRO_MAX_WIDTH = 1100; // …up to this many px
-  const INTRO_FONT_WAIT_MS = 800; // longest we wait for the name's font before drawing anyway
+  const INTRO_WAIT_MS = 1200; // longest we wait for the fonts and the pieces before starting anyway
   const TAU = Math.PI * 2;
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -2570,56 +2568,41 @@
     });
   }
 
-  /** Draws the swarm on `canvas` and returns the timeline (~2.6s), so a tap can speed it up. */
-  /** @param {() => void} onReveal runs as the curtain starts lifting off the page */
-  function playIntro(canvas, curtain, name, done, onReveal) {
+  /** Draws the swarm on `canvas`, right where the name sits, and returns the timeline, so a tap can speed it up. */
+  function playIntro(canvas, name, done) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#fff";
-    const scale = Math.min(innerWidth * INTRO_WIDTH, INTRO_MAX_WIDTH) / name.getBoundingClientRect().width;
-    const { points, width, height, radius } = sampleNameDots(name, scale);
-    const center = { x: innerWidth / 2, y: innerHeight / 2 };
-    const dots = scatterDots(points, width, (p) => ({ x: center.x + (p.x - width / 2) * scale, y: center.y + (p.y - height / 2) * scale }));
-    const state = { form: 0, shine: -0.3, fly: 0 };
-    let target = center;
+    ctx.fillStyle = getComputedStyle(name).color;
+    const box = name.getBoundingClientRect();
+    const { points, width, radius } = sampleNameDots(name, dpr);
+    const dots = scatterDots(points, width, (p) => ({ x: box.left + p.x, y: box.top + p.y }));
+    const state = { form: 0, shine: -0.3 };
 
     const draw = () => {
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.beginPath();
-      const k = Math.pow(scale, 1 - state.fly); // from the size on the curtain to the hero's
-      const cx = lerp(center.x, target.x, state.fly);
-      const cy = lerp(center.y, target.y, state.fly);
       for (const d of dots) {
         const glow = 1 + 0.45 * Math.exp(-(((d.u.x / width - state.shine) / 0.08) ** 2)); // the shimmer sweep
-        let x = cx + (d.u.x - width / 2) * k;
-        let y = cy + (d.u.y - height / 2) * k;
-        let r = Math.max(0.6, radius * k) * glow;
-        if (state.form < 1) {
-          const t = 1 - (1 - Math.min(1, Math.max(0, (state.form - d.delay) / 0.5))) ** 3; // ease-out per dot
-          const s = 1 - t;
-          x = s * s * d.start.x + 2 * s * t * d.ctrl.x + t * t * d.end.x;
-          y = s * s * d.start.y + 2 * s * t * d.ctrl.y + t * t * d.end.y;
-          r *= 0.25 + 0.75 * t;
-        }
+        const t = 1 - (1 - Math.min(1, Math.max(0, (state.form - d.delay) / 0.5))) ** 3; // ease-out per dot
+        const s = 1 - t;
+        const x = s * s * d.start.x + 2 * s * t * d.ctrl.x + t * t * d.end.x;
+        const y = s * s * d.start.y + 2 * s * t * d.ctrl.y + t * t * d.end.y;
+        const r = Math.max(0.6, radius) * glow * (0.25 + 0.75 * t);
         ctx.moveTo(x + r, y);
         ctx.arc(x, y, r, 0, TAU);
       }
       ctx.fill();
     };
 
-    // Swarm in → shimmer → settle into the hero while the curtain wipes away → solid name fades in
+    // Swarm in → shimmer → solid name fades in
     return gsap.timeline({ onUpdate: draw, onComplete: done })
-      .to(state, { form: 1, duration: 1, ease: "none" })
-      .to(state, { shine: 1.3, duration: 0.45, ease: "power1.inOut" }, "-=0.1")
-      .add(() => { const b = name.getBoundingClientRect(); target = { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })
-      .to(state, { fly: 1, duration: 0.85, ease: "power3.inOut" })
-      .fromTo(curtain, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", duration: 0.8, ease: "power3.inOut" }, "<")
-      .add(onReveal, "<")
-      .to(canvas, { opacity: 0, duration: 0.3 }, "-=0.05") // counted from the end of the flight, not from the reveal call above
-      .to(name, { opacity: 1, duration: 0.3 }, "<");
+      .to(state, { form: 1, duration: 0.95, ease: "none" })
+      .to(state, { shine: 1.3, duration: 0.4, ease: "power1.inOut" }, "-=0.15")
+      .to(name, { opacity: 1, duration: 0.2 }, "-=0.2")
+      .to(canvas, { opacity: 0, duration: 0.2 }, "<0.05");
   }
 
   function runIntro() {
@@ -2634,11 +2617,17 @@
     const canvas = el("canvas", "intro-dots");
     canvas.setAttribute("aria-hidden", "true");
     document.body.appendChild(canvas);
-    const heroBuild = prepareHeroBuild(); // the hero waits behind the curtain, empty but for the name
+    const heroBuild = prepareHeroBuild(); // the hero waits behind the curtain, empty
     let tl = null;
     let skipped = false;
     const skip = () => { skipped = true; if (tl) tl.timeScale(4); }; // any click, tap or key fast-forwards it
-    const reveal = () => heroBuild.play(skipped);
+    let left = 2;
+    const landed = () => { // called by the name and by the posters, whichever order they finish in
+      left -= 1;
+      if (left) return;
+      waveName(); // shows that the name can move
+      heroIsBuilt();
+    };
     const finish = () => {
       canvas.remove();
       curtain.remove();
@@ -2647,7 +2636,7 @@
       if (lenis) lenis.start();
       window.removeEventListener("pointerdown", skip);
       window.removeEventListener("keydown", skip);
-      reveal(); // only does anything if the intro ended before the curtain lifted
+      landed();
     };
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
@@ -2655,14 +2644,21 @@
     // The dots copy the name's letters, so wait (briefly) for its font, and for the pieces the posters are built from
     const cs = getComputedStyle(name);
     const fontReady = document.fonts ? document.fonts.load(`${cs.fontWeight} 32px ${cs.fontFamily}`) : Promise.resolve();
-    Promise.race([Promise.all([fontReady, heroBuild.ready]), new Promise((r) => setTimeout(r, INTRO_FONT_WAIT_MS))])
-      .then(() => { tl = playIntro(canvas, curtain, name, finish, reveal); })
+    Promise.race([Promise.all([fontReady, heroBuild.ready]), new Promise((r) => setTimeout(r, INTRO_WAIT_MS))])
+      .catch(() => {})
+      .then(() => {
+        heroBuild.play(skipped, landed);
+        if (name.getBoundingClientRect().bottom < 0) { finish(); return; } // reloaded further down the page
+        gsap.to(curtain, { opacity: 0, duration: 0.2 });
+        tl = playIntro(canvas, name, finish);
+        if (skipped) tl.timeScale(4);
+      })
       .catch(finish);
   }
 
-  /* ---------- Hero build: after the intro, small pieces circle in the air and lock together into the posters ---------- */
+  /* ---------- Hero build: while the dots spell the name, small pieces circle in the air and lock together into the posters ---------- */
   const PIECES = {
-    seconds: 2.5,
+    seconds: 1.5,
     columns: 11, // each poster is cut into this many columns and rows of squares, and each square into two triangles
     rows: 15,
     phoneColumns: 9,
@@ -2682,11 +2678,11 @@
       float p = clamp((uT - .2 - aR.w * .4) / .4, 0., 1.);
       float home = 1. - pow(1. - pow(p, 1.8), 2.2);
       float away = 1. - home;
-      float a = aR.x * 6.283 + uT * 2.6 + away * 1.2;
+      float a = aR.x * 6.283 + uT * 2. + away * 1.2;
       float r = uCloud.z * (.45 + .55 * aR.y);
       vec3 cloud = vec3(uCloud.x + cos(a) * r, uCloud.y + (aR.z - .5) * uCloud.w + sin(a) * uCloud.w * .12, sin(a) * r * .6);
       vec3 axis = normalize(aR.xyz - .5 + .001);
-      float spin = away * (5. + aR.z * 8. + uT * 3.);
+      float spin = away * (3. + aR.z * 5. + uT * 2.);
       float grow = smoothstep(0., .16, uT - aR.y * .08);
       vec3 q = mix(cloud, vec3(aC, 0.), home) + turn(vec3(aP - aC, 0.), axis, spin) * mix(grow, 1., home);
       vec3 facing = turn(vec3(0., 0., 1.), axis, spin);
@@ -2842,7 +2838,8 @@
       else pieces = made;
     }).catch(() => {});
 
-    function play(fast) {
+    /** @param {() => void} done runs once the posters hang */
+    function play(fast, done) {
       if (started) return;
       started = true;
       const box = hero.getBoundingClientRect();
@@ -2850,7 +2847,7 @@
       if (box.bottom < 0 || box.top > innerHeight) {
         gsap.set([list, words], { clearProps: "opacity" });
         if (pieces) pieces.remove();
-        heroIsBuilt();
+        done();
         return;
       }
       if (pieces && !pieces.fits()) { pieces.remove(); pieces = null; } // the window changed size since
@@ -2862,11 +2859,10 @@
           hero.classList.remove("is-building");
           gsap.set([list, words], { clearProps: "opacity,transform" });
           hurry.forEach((type) => window.removeEventListener(type, speedUp));
-          waveName(); // shows that the name can move
-          heroIsBuilt();
+          done();
         },
       });
-      let wordsAt = 0.35;
+      let wordsAt = 0.3;
       if (pieces) {
         hero.classList.add("is-building");
         hero.prepend(pieces.canvas);
@@ -2880,14 +2876,13 @@
         };
         tl.to(state, { t: 1, duration: PIECES.seconds, ease: "none", onUpdate: step })
           .addLabel("whole")
-          .to(list, { opacity: 1, duration: 0.35, ease: "none" }); // same picture, so all that fades in is the shadows
+          .to(list, { opacity: 1, duration: 0.25, ease: "none" }); // same picture, so all that fades in is the shadows
         wordsAt = PIECES.seconds * 0.55; // once the cloud has thinned out
       } else {
         tl.fromTo(list, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0.25);
-        tl.to({}, { duration: 0.4 }); // the name can only do its wave once the curtain is gone
       }
       // Only a fade: sliding them as well makes the browser stop to prepare that, right in the middle of the build
-      tl.to(words, { opacity: 1, duration: 0.6, ease: "power2.out", stagger: 0.08 }, wordsAt);
+      tl.to(words, { opacity: 1, duration: 0.5, ease: "power2.out", stagger: 0.08 }, wordsAt);
       if (fast) tl.timeScale(3);
       hurry.forEach((type) => window.addEventListener(type, speedUp, { passive: true }));
     }
