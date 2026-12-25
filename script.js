@@ -7,6 +7,10 @@
   const hasGsap = typeof window.gsap !== "undefined";
   let motionPaused = false;
 
+  /** How much bigger everything is on a big screen: 1 up to 1760 x 1100 (see html in style.css) */
+  const grown = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+  const PAGE_WIDTH = 1760; // the content's width before it grows: --page in style.css
+
   // localStorage can throw (private mode, blocked storage); treat that as "nothing stored"
   function readStore(key) {
     try { return localStorage.getItem(key); } catch { return null; }
@@ -57,7 +61,7 @@
   const LOGOS = {
     scoop: `<path fill="#1f1e20" fill-rule="evenodd" d="M561.0 348.2L554.8 349.6L551.5 351.6L549.0 354.0L546.1 358.8L545.0 365.0L546.1 371.0L550.0 376.8L553.0 379.2L557.2 381.2L563.0 381.8L566.2 381.2L571.0 378.9L575.7 374.5L578.2 369.0L578.5 363.0L577.9 360.0L575.9 355.8L572.2 351.8L567.5 349.1ZM518.5 258.2L497.2 259.5L484.0 261.5L472.2 264.1L448.8 271.3L427.0 280.8L406.5 292.5L389.5 304.5L373.0 318.5L354.3 337.5L337.6 358.5L325.8 376.5L314.1 398.2L304.6 421.0L297.6 443.2L292.3 467.0L290.3 480.5L288.0 509.8L288.0 526.8L290.3 553.5L294.8 578.0L301.8 602.5L309.1 621.5L318.6 641.2L325.8 654.0L333.1 665.2L342.5 678.2L352.0 689.7L361.1 699.4L378.0 715.2L396.2 729.4L407.5 736.9L420.2 744.2L439.5 753.4L459.2 760.7L478.0 765.5L497.8 768.5L510.0 769.5L524.0 769.8L546.5 768.0L562.0 765.2L571.2 762.9L586.5 758.2L603.8 751.2L622.2 741.7L640.2 730.2L656.2 717.7L673.2 701.7L689.5 683.0L701.7 666.0L713.3 646.5L722.9 626.2L727.4 614.5L732.4 598.8L736.7 579.8L739.2 561.5L739.8 542.2L739.2 532.2L737.5 521.0L734.7 511.5L732.0 508.3L729.5 507.1L726.5 506.5L723.2 507.6L721.6 508.6L718.6 512.8L716.8 517.2L713.7 530.2L711.2 537.8L706.4 549.2L701.7 558.5L692.2 573.8L680.5 588.0L665.5 602.0L659.0 606.9L648.0 613.9L638.5 618.7L627.5 623.2L619.5 625.7L609.0 628.0L596.0 629.2L579.0 629.0L569.0 627.7L560.8 625.9L553.0 623.4L537.5 616.4L526.0 609.2L514.8 600.0L503.3 587.5L496.1 577.8L488.9 565.5L482.1 550.2L477.1 535.8L472.5 517.2L470.0 502.8L468.2 482.5L467.8 465.0L468.2 453.5L470.3 432.2L474.8 408.0L479.3 391.8L484.3 378.0L489.1 367.8L496.1 355.5L503.8 345.2L514.0 335.3L524.5 328.1L536.5 322.8L548.8 320.2L562.8 320.8L570.5 322.8L576.5 325.3L584.5 330.3L589.8 334.8L597.2 343.8L601.9 352.8L604.4 360.0L605.8 369.0L606.0 376.2L604.2 386.0L593.6 409.5L591.3 416.0L589.0 427.0L588.5 431.5L588.5 443.2L589.0 448.5L591.3 459.5L593.6 466.8L598.3 477.8L605.6 490.2L615.1 503.8L628.2 520.8L639.9 538.5L647.2 552.0L651.7 562.8L652.8 567.0L655.9 572.9L656.2 569.0L654.2 559.2L649.2 544.5L644.4 533.5L634.9 516.5L612.3 482.2L607.6 473.2L603.1 462.5L600.3 452.0L599.2 441.8L599.2 434.5L600.5 424.0L605.2 410.0L612.3 396.8L621.5 384.8L633.8 372.8L646.5 363.6L659.5 356.4L677.8 349.3L703.0 343.5L706.2 341.2L707.5 338.0L707.4 336.5L705.9 333.1L702.8 330.5L697.2 327.8L676.5 321.1L647.8 314.7L645.2 312.8L639.7 306.0L633.0 299.2L622.5 290.3L608.2 280.8L589.2 271.3L575.5 266.3L557.8 261.8L539.0 259.0Z"/>`,
     windfox: `<defs><linearGradient id="fox-earL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F76707"/><stop offset="1" stop-color="#C2410C"/></linearGradient><linearGradient id="fox-earR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF922B"/><stop offset="1" stop-color="#E8590C"/></linearGradient><linearGradient id="fox-innerEar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE8CC"/><stop offset="1" stop-color="#FFC078"/></linearGradient><linearGradient id="fox-faceL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F76707"/><stop offset="1" stop-color="#D9480F"/></linearGradient><linearGradient id="fox-faceR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA94D"/><stop offset="1" stop-color="#F76707"/></linearGradient><linearGradient id="fox-brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC078"/><stop offset="1" stop-color="#FF922B"/></linearGradient><linearGradient id="fox-cheekL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E6"/><stop offset="1" stop-color="#FFE3C2"/></linearGradient><linearGradient id="fox-cheekR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF0DC"/></linearGradient></defs><path d="M140 110 L421 335 L512 300 L603 335 L884 110 L904 470 L512 935 L120 470 Z" fill="#E8590C"/><polygon points="140,110 440,350 120,470" fill="url(#fox-earL)"/><polygon points="884,110 584,350 904,470" fill="url(#fox-earR)"/><polygon points="175,175 372,338 160,415" fill="url(#fox-innerEar)"/><polygon points="849,175 652,338 864,415" fill="url(#fox-innerEar)"/><polygon points="120,450 512,300 512,935" fill="url(#fox-faceL)"/><polygon points="904,450 512,300 512,935" fill="url(#fox-faceR)"/><polygon points="512,300 446,420 512,560 578,420" fill="url(#fox-brow)"/><polygon points="120,450 370,640 512,935" fill="url(#fox-cheekL)"/><polygon points="904,450 654,640 512,935" fill="url(#fox-cheekR)"/><polygon points="300,500 420,540 330,572" fill="#1F1A17"/><polygon points="724,500 604,540 694,572" fill="#1F1A17"/><polygon points="448,845 576,845 512,935" fill="#1F1A17"/><polygon points="474,853 516,853 498,872" fill="#FFFFFF" opacity="0.35"/>`,
-    gecko: `<path fill="#0a6b3d" fill-rule="evenodd" d="M819,248 C825,247 829,254 835,262 L894,333 Q899,339 891,347 L854,383 C832,405 824,433 824,474 C824,548 785,590 724,621 C681,644 616,675 588,716 C561,754 561,796 590,827 C627,868 694,879 746,857 C785,841 816,806 816,768 C816,721 780,678 740,650 C822,663 876,711 893,769 C918,854 876,927 810,970 C741,1017 639,1015 555,990 C471,965 407,909 390,835 C373,766 388,704 432,661 Q441,653 432,643 C381,604 353,547 353,482 C351,388 399,312 478,276 C545,245 605,249 657,257 C696,263 721,275 751,268 C776,263 803,253 819,248 Z M703,475 C703,545 648,598 581,598 C512,598 461,547 461,477 C461,406 513,352 582,352 C650,352 703,405 703,475 Z"/>`,
+    gecko: `<path fill="#000" fill-rule="evenodd" d="M819,248 C825,247 829,254 835,262 L894,333 Q899,339 891,347 L854,383 C832,405 824,433 824,474 C824,548 785,590 724,621 C681,644 616,675 588,716 C561,754 561,796 590,827 C627,868 694,879 746,857 C785,841 816,806 816,768 C816,721 780,678 740,650 C822,663 876,711 893,769 C918,854 876,927 810,970 C741,1017 639,1015 555,990 C471,965 407,909 390,835 C373,766 388,704 432,661 Q441,653 432,643 C381,604 353,547 353,482 C351,388 399,312 478,276 C545,245 605,249 657,257 C696,263 721,275 751,268 C776,263 803,253 819,248 Z M703,475 C703,545 648,598 581,598 C512,598 461,547 461,477 C461,406 513,352 582,352 C650,352 703,405 703,475 Z"/>`,
     zenode: `<path d="M38 24H48L26 40H16Z" fill="#c2410c"/><path d="M18 16H46A2 2 0 0 1 48 18V22A2 2 0 0 1 46 24H18A2 2 0 0 1 16 22V18A2 2 0 0 1 18 16ZM18 40H46A2 2 0 0 1 48 42V46A2 2 0 0 1 46 48H18A2 2 0 0 1 16 46V42A2 2 0 0 1 18 40Z" fill="#fb923c"/>`,
     caden: `<path d="${CADEN_PAGE}M62.485 51.515A12 12 0 1 0 62.485 68.485L58.243 64.243A6 6 0 1 1 58.243 55.757Z" fill="#fff" fill-rule="evenodd"/><path d="M60 29L74 43H62A2 2 0 0 1 60 41Z" fill="#ff7a59"/>`,
     kimi: `<defs><radialGradient id="kimi-dot" gradientUnits="userSpaceOnUse" cx="63.39" cy="34.91" r="7.56"><stop stop-color="#ffc59a"/><stop offset="1" stop-color="#f2743a"/></radialGradient></defs><path d="M41.76 36.72V71.28M42.48 59.04L56.16 45.36M48.96 52.56L59.76 71.28" fill="none" stroke="#2a1f33" stroke-width="6.84" stroke-linecap="round" stroke-linejoin="round"/><circle cx="64.8" cy="36.72" r="5.04" fill="url(#kimi-dot)"/>`,
@@ -88,7 +92,7 @@
     }).join("")}
       <g transform="translate(250 286) scale(.5) translate(-512 -522)">${LOGOS.windfox}</g>` },
     // The curled g, as big as the paper allows, in black and white
-    "Gecko AI": { bg: "#fff", ink: "#000", y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko.replace("#0a6b3d", "#000")}</g>` },
+    "Gecko AI": { bg: "#fff", ink: "#000", y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko}</g>` },
     // The ribbon Z over a dotted page
     "Zenode": { bg: "#0b0b0f", ink: "#fb923c", ink2: "#fff", y: 622, draw: () => `${range(20).flatMap((row) => range(18).map((col) => `<circle cx="${14 + col * 28 + (row % 2 ? 14 : 0)}" cy="${14 + row * 28}" r="1.6" fill="#44444f"/>`)).join("")}
       <g transform="translate(250 286) scale(10) translate(-32 -32)">${LOGOS.zenode}</g>` },
@@ -379,7 +383,7 @@
     "PricePilot": { bg: "#1f49ff", art: iconLogo(LOGOS.pricepilot, 1.5, 49.7, 49.6) },
     "PinDrop": { bg: "#5b35f5", art: iconLogo(LOGOS.pindrop, .082, 450, 470) },
     "NexRig": { bg: "#101014", art: iconLogo(LOGOS.nexrig, 1.22, 50, 52.5) },
-    "Gecko AI": { bg: "#f6b3cf", art: iconLogo(LOGOS.gecko, .096, 625, 630) },
+    "Gecko AI": { bg: "#0c0c0c", art: iconLogo(LOGOS.gecko.replace("#000", "#fff"), .096, 625, 630) },
     "Slip": { bg: "#ff5a2b", art: iconLogo(LOGOS.slip, 1.05, 50, 50) },
     "Arsenal Atlas": { bg: "#131417", art: iconLogo(LOGOS.arsenal, 3.3, 16, 16) },
     "WindFox Studio": { bg: "#7fcfff", art: iconLogo(LOGOS.windfox, .0781, 512, 522) },
@@ -1069,10 +1073,10 @@
       const box = section.getBoundingClientRect();
       const s = stage.getBoundingClientRect();
       const w = box.width;
-      const h = Math.round(s.bottom - box.top + (phone.matches ? 90 : 190));
+      const h = Math.round(s.bottom - box.top + (phone.matches ? 90 : 190 * grown()));
       const look = SHELF.lens;
       const { span, rows: fit, middle } = phone.matches ? look.phone : look.wide;
-      const f = Math.min(w * span, s.height / fit);
+      const f = Math.min(Math.min(w, PAGE_WIDTH * grown()) * span, s.height / fit);
       const back = look.from.map((v, i) => v - look.at[i]);
       const far = Math.hypot(...back);
       back.forEach((v, i) => { back[i] = v / far; });
@@ -1415,6 +1419,23 @@
     });
   }
 
+  /** A band is two copies of its words, which is too short for very wide screens: a gap would slide by. This adds the rest */
+  function fillMarquees() {
+    document.querySelectorAll(".marquee").forEach((band) => {
+      const [first] = band.children;
+      const wide = first.offsetWidth;
+      while (wide && (band.children.length - 1) * wide < innerWidth && band.children.length < 8) {
+        const copy = band.lastElementChild.cloneNode(true);
+        band.append(copy);
+        const [now] = first.getAnimations(), [late] = copy.getAnimations();
+        if (now && late) now.ready.then(() => { // in step with the others
+          if (now.startTime === null) late.currentTime = now.currentTime; // paused
+          else late.startTime = now.startTime;
+        }, () => {});
+      }
+    });
+  }
+
   /* ---------- What I Build: big 3D keys, one per kind of project ---------- */
   // The pieces come from tools/keys.html: the empty board, and for each key its cut-outs and light maps. Everything here
   // is placed with the camera they were drawn with, so a key can move through the scene and still look right.
@@ -1650,6 +1671,7 @@
     let held = false; // by the visitor, so the demo keeps its hands off
     let visible = false;
     let ratio = 1; // canvas pixels per CSS pixel
+    let edge = 0; // canvas pixels left of the keys: they stand in the middle of a big screen
     let raf = 0;
     let last = 0;
     let clock = 0;
@@ -1776,7 +1798,7 @@
     const boardOf = (i) => boards.find(({ layout }) => i >= layout.first && i < layout.first + layout.count);
 
     // Everything on one board, for a page this wide
-    async function build({ layout, base, cutouts, lights }, width, sharp) {
+    async function build({ layout, base, cutouts, lights }, width, sharp, beside) {
       const k = (width / layout.w) * sharp;
       const unit = ((KEY_LENS * layout.zoom) / KEY_DISTANCE) * k;
       const made = { k, unit, lip: keyPoint(layout, 0, 0, -KEY_SLOT).y * k, keys: [] };
@@ -1803,7 +1825,7 @@
         made.keys[n].apps = apps;
         await breathe();
       }
-      made.dots = floorDots(layout, k);
+      made.dots = floorDots(layout, k, beside / k);
       return made;
     }
 
@@ -1812,15 +1834,17 @@
     async function fit() {
       if (!boards.length) return;
       const run = ++fitting;
-      const width = section.clientWidth;
+      const width = Math.min(section.clientWidth, Math.round(PAGE_WIDTH * grown()));
       const sharp = Math.min(window.devicePixelRatio || 1, 2, boards[0].layout.w / width);
-      const size = `${boards[0].layout.name} ${width} ${sharp}`;
+      const beside = Math.round(((section.clientWidth - width) / 2) * sharp);
+      const size = `${boards[0].layout.name} ${width} ${sharp} ${beside}`;
       if (size !== fitted) {
         const made = [];
-        for (const b of boards) made.push(await build(b, width, sharp));
+        for (const b of boards) made.push(await build(b, width, sharp, beside));
         if (run !== fitting) return; // resized again meanwhile
         fitted = size;
         ratio = sharp;
+        edge = beside;
         boards.forEach((b, i) => Object.assign(b, made[i]));
         keys.forEach((key) => {
           const b = boardOf(key.i);
@@ -1841,7 +1865,7 @@
           art.apps.forEach((a) => { a.top = Math.max(a.y, a.tall / 2 - room / 1.07); });
         });
       });
-      canvas.width = Math.round(width * ratio);
+      canvas.width = Math.round(section.clientWidth * ratio);
       canvas.height = Math.round(section.clientHeight * ratio);
       draw();
       await rehearse();
@@ -1893,14 +1917,15 @@
     }
 
     // The dots a shockwave lights up: a grid on the floor, leaving out the slots
-    function floorDots(layout, k) {
+    function floorDots(layout, k, beside) {
       const dots = [];
       const slots = Array.from({ length: layout.count }, (_, n) => (n - (layout.count - 1) / 2) * KEY_PITCH);
+      const more = beside ? KEY_WAVE.grid * Math.ceil(KEY_WAVE.reach / KEY_WAVE.grid) : 0; // on past the keys on a big screen
       for (let z = -4.2; z < 4; z += KEY_WAVE.grid) {
-        for (let x = -7; x < 7; x += KEY_WAVE.grid) {
+        for (let x = -7 - more; x < 7 + more; x += KEY_WAVE.grid) {
           if (Math.abs(z) < KEY_SLOT + 0.06 && slots.some((s) => Math.abs(x - s) < KEY_SLOT + 0.06)) continue;
           const p = keyPoint(layout, x, 0, z);
-          if (p.x > 0 && p.x < layout.w) dots.push({ x, z, px: p.x * k, py: p.y * k, scale: p.scale });
+          if (p.x > -beside && p.x < layout.w + beside) dots.push({ x, z, px: p.x * k, py: p.y * k, scale: p.scale });
         }
       }
       return dots;
@@ -2009,7 +2034,7 @@
       g.globalCompositeOperation = "source-over";
       g.fillStyle = "#fff";
       g.fillRect(0, 0, canvas.width, canvas.height);
-      boards.forEach((b) => { if (b.keys) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(b.ground, 0, b.top); } });
+      boards.forEach((b) => { if (b.keys) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(b.ground, edge, b.top); } });
       boards.forEach((b) => { if (b.keys) drawBoard(b); });
     }
 
@@ -2022,7 +2047,7 @@
     function drawBoard(b) {
       const { layout, unit } = b;
       const mine = b.keys.map((art, n) => ({ art, key: keys[layout.first + n] }));
-      const at = (x, y) => g.setTransform(1, 0, 0, 1, x, b.top + y);
+      const at = (x, y) => g.setTransform(1, 0, 0, 1, edge + x, b.top + y);
       mine.forEach(({ key }) => { 
         const t = Math.min(1, Math.max(0, (-key.h / KEY_TRAVEL - 0.22) / 0.7)); // the little dips of a landing or a hop stay white
         key.pink = t * t * (3 - 2 * t);
@@ -2050,7 +2075,7 @@
         const turn = a.turn * s + bob * 0.5;
         const c = Math.cos(turn) * size;
         const d = Math.sin(turn) * size;
-        g.setTransform(c, d, -d, c, x, b.top + y);
+        g.setTransform(c, d, -d, c, edge + x, b.top + y);
         g.globalAlpha = Math.min(1, s * 6);
         g.drawImage(a.art, (-a.w / 2) * unit, (-a.h / 2) * unit, a.w * unit, a.h * unit);
       }));
@@ -2059,14 +2084,14 @@
       g.save();
       at(0, 0);
       g.beginPath();
-      g.rect(0, -b.top, canvas.width, b.top + b.lip);
+      g.rect(-edge, -b.top, canvas.width, b.top + b.lip);
       g.clip();
       mine.forEach(({ art, key }, n) => {
         if (key.phase === "waiting" || (key.phase === "falling" && key.wait > 0)) return;
         const p = keyPoint(layout, art.x, 0.3 + key.h, 0);
         const c = Math.cos(key.tilt) * p.scale;
         const s = Math.sin(key.tilt) * p.scale;
-        g.setTransform(c, s, -s, c, p.x * b.k, b.top + p.y * b.k);
+        g.setTransform(c, s, -s, c, edge + p.x * b.k, b.top + p.y * b.k);
         const x = art.left - art.homeX;
         const y = -art.homeY;
         lay(art.white, x, y, 1);
@@ -2084,7 +2109,7 @@
       const r = w.age * KEY_WAVE.speed;
       const fade = (1 - r / KEY_WAVE.reach) ** 1.3 * w.power;
       const { unit } = w.board;
-      g.setTransform(1, 0, 0, 1, 0, w.board.top);
+      g.setTransform(1, 0, 0, 1, edge, w.board.top);
       g.fillStyle = "#ff4fb8";
       w.board.dots.forEach((dot) => {
         const off = Math.abs(Math.hypot(dot.x - w.x, dot.z) - r) / KEY_WAVE.width;
@@ -2438,6 +2463,7 @@
 
       let size = { w: 0, h: 0 };
       let stickTop = 0;
+      let grow = 1; // on a big screen
       let navGap = 0; // the navbar floats over the top of the stage: the portrait centres in the space below it
       let progress = 0; // how far through the scene the scroll is, 0..1
       let pointer = null;
@@ -2455,7 +2481,8 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         size = { w: box.width, h: box.height };
         stickTop = parseFloat(getComputedStyle(stage).top) || 0;
-        navGap = still ? 0 : parseFloat(getComputedStyle(stage).getPropertyValue("--nav")) || 0;
+        grow = grown();
+        navGap = still ? 0 : parseFloat(getComputedStyle(stage).getPropertyValue("--nav")) * 16 * grow || 0; // it's in rem
       };
 
       // 0 while the stage is just pinned, 1 as it's about to scroll away. On the way in it also fades the stage in
@@ -2497,16 +2524,16 @@
 
         // The card grows from a tilted 4:5 card, centred below the navbar, into the whole stage (edge by edge, as
         // its middle sits lower than the stage's). Reduced motion: the canvas is the card (CSS)
-        const grown = still ? 1 : smoothstep(clamp01(progress / EYE_GROW));
+        const opened = still ? 1 : smoothstep(clamp01(progress / EYE_GROW));
         const cx = W / 2, cy = (H + navGap) / 2;
-        const restW = Math.min(420, W * 0.8, (H - navGap) * 0.78 * cols / rows);
+        const restW = Math.min(420 * grow, W * 0.8, (H - navGap) * 0.78 * cols / rows);
         const restH = restW * rows / cols;
-        const left = lerp(-restW / 2, -cx, grown), right = lerp(restW / 2, W - cx, grown);
-        const top = lerp(-restH / 2, -cy, grown), bottom = lerp(restH / 2, H - cy, grown);
-        const tilt = (still ? 0 : lerp(EYE_TILT, 0, grown)) * Math.PI / 180;
+        const left = lerp(-restW / 2, -cx, opened), right = lerp(restW / 2, W - cx, opened);
+        const top = lerp(-restH / 2, -cy, opened), bottom = lerp(restH / 2, H - cy, opened);
+        const tilt = (still ? 0 : lerp(EYE_TILT, 0, opened)) * Math.PI / 180;
         // Cell size: the portrait fills the card at rest, and fits in the stage below the navbar
         const fullCell = Math.min(W / cols, (H - navGap) / rows);
-        const cell = lerp(restW / cols, fullCell, grown);
+        const cell = lerp(restW / cols, fullCell, opened);
         // The dive is exponential, so each bit of scroll magnifies by the same amount, and stops once the target
         // dot is wide enough to cover the stage's farthest corner. The target slides to the middle on the way in
         const reach = Math.hypot(cx, cy);
@@ -2519,7 +2546,7 @@
         ctx.translate(cx, cy);
         ctx.rotate(tilt);
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(left, top, right - left, bottom - top, still ? 0 : lerp(EYE_RADIUS, 0, grown));
+        if (ctx.roundRect) ctx.roundRect(left, top, right - left, bottom - top, still ? 0 : lerp(EYE_RADIUS * grow, 0, opened));
         else ctx.rect(left, top, right - left, bottom - top);
         ctx.fillStyle = "#000";
         ctx.fill();
@@ -2543,10 +2570,10 @@
           if (pointer && push > 0) {
             const dx = x - px, dy = y - py;
             const dist = Math.hypot(dx, dy);
-            if (dist < DOT_PUSH_RADIUS) {
-              const f = Math.pow(1 - dist / DOT_PUSH_RADIUS, 2) * push;
-              tx = (dx / (dist || 1)) * f * DOT_PUSH;
-              ty = (dy / (dist || 1)) * f * DOT_PUSH;
+            if (dist < DOT_PUSH_RADIUS * grow) {
+              const f = Math.pow(1 - dist / (DOT_PUSH_RADIUS * grow), 2) * push;
+              tx = (dx / (dist || 1)) * f * DOT_PUSH * grow;
+              ty = (dy / (dist || 1)) * f * DOT_PUSH * grow;
               ts = 1 + f * 0.6;
             }
           }
@@ -2556,8 +2583,8 @@
           if (Math.abs(tx - d.ox) > 0.1 || Math.abs(ty - d.oy) > 0.1 || Math.abs(ts - d.s) > 0.01) moving = true;
           else { d.ox = tx; d.oy = ty; d.s = ts; } // snap the last sub-pixel so the loop can stop
           // Intro: dots ripple in from the top
-          const grow = clamp01(intro * 1.6 - d.row * 0.6);
-          const r = d.r * scale * d.s * (1 - Math.pow(1 - grow, 3));
+          const shown = clamp01(intro * 1.6 - d.row * 0.6);
+          const r = d.r * scale * d.s * (1 - Math.pow(1 - shown, 3));
           if (r <= 0.2) continue;
           const cx = x + d.ox, cy = y + d.oy;
           if (Math.hypot(cx, cy) - r > reach) continue; // off the stage: most of them, deep in the dive
@@ -2629,8 +2656,8 @@
         if (!target) return;
         e.preventDefault();
         closeMenu();
-        if (lenis) lenis.scrollTo(target, { offset: NAV_OFFSET });
-        else window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY + NAV_OFFSET });
+        if (lenis) lenis.scrollTo(target, { offset: NAV_OFFSET * grown() });
+        else window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY + NAV_OFFSET * grown() });
       });
     });
   }
@@ -2867,7 +2894,7 @@
     const scrollDown = () => log.scrollTo({ top: log.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
     const grow = () => {
       box.style.height = "";
-      if (box.scrollHeight > box.clientHeight) box.style.height = `${Math.min(box.scrollHeight, CHAT_BOX_MAX_PX)}px`;
+      if (box.scrollHeight > box.clientHeight) box.style.height = `${Math.min(box.scrollHeight, CHAT_BOX_MAX_PX * grown())}px`;
     };
 
     function bubble(text, who) {
@@ -3199,7 +3226,7 @@
       const link = e.target.closest(".big-link");
       if (!link) return;
       const sets = [...strip.querySelectorAll(".marquee-set")];
-      const progress = Math.max(0, (link.offsetLeft - sets[0].offsetLeft - 32) / sets[0].offsetWidth);
+      const progress = Math.max(0, (link.offsetLeft - sets[0].offsetLeft - 32 * grown()) / sets[0].offsetWidth);
       sets.forEach((set) => set.getAnimations().forEach((anim) => { anim.currentTime = progress * anim.effect.getTiming().duration; }));
     });
   }
@@ -3295,7 +3322,7 @@
       const width = months.clientWidth;
       if (!width) return;
       const scale = Math.min(3, window.devicePixelRatio || 1);
-      space = Math.min(4, Math.max(2, width * 0.0065));
+      space = Math.min(4 * grown(), Math.max(2, width * 0.0065));
       cell = (width - space * (weeks - 1)) / weeks;
       const full = [width + space * 2, cell * 7 + space * 8];
       grid.width = Math.round(full[0] * scale);
@@ -4020,6 +4047,7 @@
     const t = target.getBoundingClientRect();
     const cx = t.left + t.width / 2 - box.left;
     const cy = t.top + t.height / 2 - box.top;
+    const size = grown();
     const count = innerWidth <= 720 ? SWARM_SIZE_PHONE : SWARM_SIZE;
     const layer = el("div", "cursor-layer");
     layer.setAttribute("aria-hidden", "true");
@@ -4030,8 +4058,8 @@
       // Round the right side, under the button and up the left, clear of the words above it.
       // The named ones are spread round the ring so their tags don't collide.
       const a = lerp(-0.2, 1.2, i / (count - 1)) * Math.PI;
-      const rx = t.width / 2 + 30 + (i % 2) * 18;
-      const ry = t.height / 2 + 22 + (i % 3) * 10;
+      const rx = t.width / 2 + (30 + (i % 2) * 18) * size;
+      const ry = t.height / 2 + (22 + (i % 3) * 10) * size;
       const named = i % 3 === 0 ? TOOL_CURSORS[i / 3] : null;
       const cursor = named ? toolCursor(named.color, named.tool) : toolCursor(CURSOR_COLORS[i % CURSOR_COLORS.length], "");
       if (Math.cos(a) < -0.3) cursor.classList.add("tag-left"); // left of the button: the tag goes on the outer side
@@ -4052,6 +4080,8 @@
   setupPosterExit();
   renderWork();
   renderMarquees();
+  document.fonts.ready.then(fillMarquees);
+  window.addEventListener("resize", fillMarquees);
   renderServices();
   setupKeys();
   renderJourney();
