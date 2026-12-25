@@ -347,9 +347,9 @@
   }
 
   /* ---------- Work: a shelf of 3D app icons (filterable by the What I Build keys) ---------- */
-  // Every project is a chunky icon lying on the floor. Pick one and it jumps up to face you, swapping places with the last;
-  // the cursor nudges the others, and they can be dragged and thrown. Drawn live with WebGL. Without WebGL the same
-  // buttons show the icons flat.
+  // Every project is a chunky icon lying in one endless row. The picked one stands in the middle; the arrows, a drag or
+  // a swipe slide the next one in, and it jumps up to face you while the last lies down. The cursor nudges the others.
+  // Drawn live with WebGL. Without WebGL the same buttons show the icons flat, all at once.
 
   // The icons: 100 x 100 drawings. A project that isn't listed gets its first letter on one of ICON_SPARE's colours.
   const line = (color, width, d) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -357,49 +357,46 @@
     "Scoop": { bg: "#f7a98b", art: ["#ffd9c9", "#ef3b1d", "#1d1a4b", "#ffd9c9", "#ef3b1d"].map((c, i) => `<circle cx="0" cy="100" r="${86 - i * 17}" fill="${c}"/>`).join("") },
     "Kimi": { bg: "#8f6bf2", art: `${[...Array(8).keys()].map((i) => `<circle cx="${50 + Math.cos(i * Math.PI / 4) * 22}" cy="${50 + Math.sin(i * Math.PI / 4) * 22}" r="13" fill="#ffd45e"/>`).join("")}<circle cx="50" cy="50" r="21" fill="#fff3c9"/><circle cx="43" cy="47" r="2.8" fill="#3a2470"/><circle cx="57" cy="47" r="2.8" fill="#3a2470"/>${line("#3a2470", 3, "M42.4 53.4A8 8 0 0 0 57.6 53.4")}` },
     "Budgie": { bg: "#ffd84a", art: '<path d="M21 46A25 25 0 0 1 71 46V71A25 25 0 0 1 21 71Z" fill="#1f3d2b"/><path d="M70 40L88 49L70 56Z" fill="#ff7a2e"/><circle cx="56" cy="42" r="5" fill="#fff"/>' },
-    "Doclee": { bg: "#f4f1ea", art: `<path d="M28 18H58L74 34V82H28Z" fill="#e8452c"/><path d="M58 18L74 34H58Z" fill="#ffb8a8"/>${line("#fff", 5, "M39 48H63M39 59H63M39 70H53")}` },
     "Zenode": { bg: "#16171c", art: line("#ff7a2e", 13, "M30 30H70L30 70H70") },
     "Dailynx": { bg: "#b9e34b", art: line("#12210a", 13, "M24 52L43 70L77 32") },
     "PricePilot": { bg: "#1f49ff", art: `${line("#ff4fa0", 9, "M18 86L82 64")}${line("#fff", 9, "M18 70L40 50L54 60L82 28")}<circle cx="82" cy="28" r="8" fill="#fff"/>` },
     "PinDrop": { bg: "#5b35f5", art: '<path d="M80 20L20 46L46 54L54 80Z" fill="#fff"/>' },
     "NexRig": { bg: "#0d4a36", art: '<path d="M26 24L74 48V66L26 42Z" fill="#9ad0a0"/><path d="M26 50L74 74V92L26 68Z" fill="#f4f0e2"/>' },
     "Gecko AI": { bg: "#f6b3cf", letter: "g", ink: "#0a6b3d" },
-    "Native AI": { bg: "#ef3b1d", art: line("#ffe3d6", 8, "M22 43V57M36 33V67M50 24V76M64 36V64M78 42V58") },
+    "Slip": { bg: "#c9d8ff", art: `${line("#8d97b5", 18, "M31 41L69 59")}${line("#0d0f16", 18, "M31 41L69 26")}${line("#0d0f16", 18, "M31 74L69 59")}` },
+    "Arsenal Atlas": { bg: "#43484f", art: '<path d="M50 14L58.5 41.5L86 50L58.5 58.5L50 86L41.5 58.5L14 50L41.5 41.5Z" fill="#dfe4ea"/><circle cx="50" cy="50" r="6" fill="#43484f"/>' },
+    "WindFox Studio": { bg: "#7fcfff", art: '<g transform="translate(10 9) scale(.0781)"><path d="M140 110L440 350L120 470Z" fill="#d9500c"/><path d="M884 110L584 350L904 470Z" fill="#ff922b"/><path d="M175 175L372 338L160 415ZM849 175L652 338L864 415Z" fill="#ffd9a8"/><path d="M120 450L512 300V935Z" fill="#ec620a"/><path d="M904 450L512 300V935Z" fill="#ff8f2e"/><path d="M512 300L446 420L512 560L578 420Z" fill="#ffb866"/><path d="M120 450L370 640L512 935ZM904 450L654 640L512 935Z" fill="#fff6ea"/><path d="M300 500L420 540L330 572ZM724 500L604 540L694 572ZM448 845H576L512 935Z" fill="#1f1a17"/></g>' },
+    "MindKit": { bg: "#2cc7e6", art: `${line("#082a33", 7, "M30 24H70A6 6 0 0 1 76 30V70A6 6 0 0 1 70 76H30A6 6 0 0 1 24 70V30A6 6 0 0 1 30 24Z")}${line("#082a33", 6, "M42 13V22M58 13V22M42 78V87M58 78V87M13 42H22M13 58H22M78 42H87M78 58H87")}<circle cx="50" cy="50" r="12" fill="#fff"/>` },
+    "Caden": { bg: "#ff7a59", art: '<g transform="translate(-22.9 -22.9) scale(1.35)"><path d="M38 29H58V41A4 4 0 0 0 62 45H74V75A4 4 0 0 1 70 79H38A4 4 0 0 1 34 75V33A4 4 0 0 1 38 29ZM62.5 51.5A12 12 0 1 0 62.5 68.5L58.2 64.2A6 6 0 1 1 58.2 55.8Z" fill="#fff" fill-rule="evenodd"/><path d="M60 29L74 43H62A2 2 0 0 1 60 41Z" fill="#121316"/></g>' },
+    "Zipp": { bg: "#e6dcff", art: '<g transform="translate(-14.8 -14.8) scale(1.2)"><path d="M28 28H50V50H28ZM34 34H44V44H34ZM58 28H80V50H58ZM64 34H74V44H64ZM28 58H50V80H28ZM34 64H44V74H34Z" fill="#6246d9" fill-rule="evenodd"/><path d="M58 58H66V66H58ZM72 58H80V66H72ZM65 65H73V73H65ZM72 72H80V80H72Z" fill="#ff7a59"/></g>' },
+    "Legion Hub": { bg: "#ee2346", art: '<path d="M11 22L50 45L89 22L58 56L53 88H47L42 56Z" fill="#fff"/>' },
+    "PS2PC": { bg: "#14286b", art: '<path d="M20 26H31V74H20ZM37 26H48V74H37ZM54 26H65V74H54Z" fill="#fff"/><path d="M71 26H80V74H71Z" fill="#6f9bff"/>' },
+    "Folio": { bg: "#f4f1ea", art: '<path d="M18 30A5 5 0 0 1 23 25H42L50 34H77A5 5 0 0 1 82 39V72H18Z" fill="#e07a12"/><path d="M18 45H82V72A5 5 0 0 1 77 77H23A5 5 0 0 1 18 72Z" fill="#ffb02e"/>' },
+    "CoreMonitor": { bg: "#0fa896", art: `${line("#fff", 8, "M14 54H32L42 28L56 76L66 54H74")}<circle cx="82" cy="54" r="7" fill="#d6ff5c"/>` },
+    "QR Generator": { bg: "#8fe6b8", art: '<path d="M22 22H62V62H22ZM32 32H52V52H32Z" fill="#0c2b1c" fill-rule="evenodd"/><path d="M38 38H46V46H38ZM68 22H78V32H68ZM68 42H78V62H68ZM22 68H32V78H22ZM42 68H62V78H42ZM68 68H78V78H68Z" fill="#0c2b1c"/>' },
   };
   const ICON_SPARE = [["#0088cc", "#fff"], ["#ffade4", "#5c0f3d"], ["#25a750", "#fff"], ["#fff570", "#000"]];
 
   const SHELF = {
     start: "PinDrop", // the project standing up when the page opens
     size: 0.86, thick: 0.24, // half an icon's width and depth; the picked one grows
-    lens: { // `span`: how much of the floor fits across, `rows`: how much fits from the top of the stage to the bottom
-      wide: { from: [0, 8.6, 9.4], at: [0, 0.35, -0.35], span: 0.99, rows: 0.316, middle: 0.62 },
-      phone: { from: [0, 11.5, 8.4], at: [0, 0.4, 0.5], span: 0.585, rows: 0.66, middle: 0.47 },
+    // `span`: how zoomed in it is for the width, `rows`: how much of the floor fits in the height, `middle`: where its middle is
+    lens: {
+      from: [0, 8.6, 9.4], at: [0, 0.35, -0.35],
+      wide: { span: 0.858, rows: 0.359, middle: 0.62 }, phone: { span: 1.8, rows: 0.44, middle: 0.55 },
     },
-    picked: { wide: { x: 0, y: 1.72, z: 0.75, grow: 1.6 }, phone: { x: 0, y: 2, z: -2.85, grow: 1.75 }, phoneFew: { x: 0, y: 2.1, z: -1.75, grow: 2.15 } },
+    picked: { x: 0, y: 1.9, z: 0.85, grow: 1.8 },
+    row: { first: 3, gap: 2.25 }, // how far the nearest lie from the middle, and how far apart the rest are
+    drag: 1.7, // how far you drag for each project
     twists: [0.12, -0.1, 0.09, -0.14, -0.1, 0.13, -0.08, 0.12, 0.08, -0.12],
     gravity: 42,
     maxPixels: 4.6e6,
     slowFrameMs: 26, // slower than this on average: draw fewer pixels
   };
-  // Where the others lie on a wide screen, for each number of them
-  const SHELF_SPOTS = {
-    1: [[2.75, 0.3]],
-    2: [[-2.75, 0.3], [2.75, 0.3]],
-    3: [[-2.75, 0.3], [2.75, 0.3], [4.75, -0.35]],
-    4: [[-4.75, -0.3], [-2.7, 0.35], [2.7, 0.35], [4.75, -0.3]],
-    10: [[-4.35, -1.75], [-2.2, -1.95], [2.35, -1.95], [4.5, -1.7], [-4.7, 0.35], [-2.55, 0.3], [2.6, 0.25], [4.8, 0.45], [-3.3, -3.95], [3.3, -3.95]],
-  };
-
-  function shelfSpots(n, phone) {
-    const rows = (sizes, z, gapX, gapZ) => sizes.flatMap((count, r) => [...Array(count).keys()].map((i) => [(i - (count - 1) / 2) * gapX, z + r * gapZ]));
-    if (phone) {
-      if (n <= 4) return rows([n], 1.75, 1.94, 0);
-      const sizes = n === 10 ? [4, 3, 3] : [...Array(Math.ceil(n / 4)).keys()].map((r) => Math.min(4, n - r * 4));
-      return rows(sizes, 0.1, 2, 2);
-    }
-    if (SHELF_SPOTS[n]) return SHELF_SPOTS[n];
-    // Any other number: columns spreading out on both sides of the picked one
-    return [...Array(n).keys()].map((i) => [(i % 2 ? 1 : -1) * (2.6 + (Math.floor(i / 2) % 2) * 2.15), 0.3 - Math.floor(i / 4) * 2.15]);
+  /** Where an icon lies, `d` places right (or left, below 0) of the picked one. The row bends away at the ends. */
+  function shelfSpot(d) {
+    const far = Math.abs(d) - 1;
+    return [Math.sign(d) * (SHELF.row.first + far * SHELF.row.gap + Math.max(0, far - 2) * 0.7), 0.55 - Math.min(1.1, 0.27 * far * far)];
   }
 
   const SHELF_COMMON = `
@@ -773,13 +770,16 @@
       buttons.forEach((b, i) => {
         b.setAttribute("aria-pressed", String(i === current));
         if (i === current) b.dataset.openProject = String(i); else delete b.dataset.openProject;
+        b.tabIndex = i === current || stage.classList.contains("is-flat") ? 0 : -1; // one stop for the Tab key; the arrow keys do the rest
       });
       const fill = () => {
         const actions = el("div", "shelf-actions");
         actions.appendChild(openProjectButton("Open project", current, "shelf-open"));
         if (p.live) actions.appendChild(externalLink(p.liveLabel || "Live", p.live));
         if (p.source) actions.appendChild(externalLink("Source", p.source));
-        info.replaceChildren(el("h3", "", p.name), el("p", "", p.tagline), actions);
+        const name = el("h3", "", p.name);
+        name.style.setProperty("--letters", p.name.length); // long names get smaller on phones, to stay on one line
+        info.replaceChildren(name, el("p", "", p.tagline), actions);
         info.classList.remove("is-swapping");
       };
       clearTimeout(swap);
@@ -792,10 +792,21 @@
     list.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
+      step(e.key === "ArrowLeft" ? -1 : 1);
+      buttons[current].focus({ preventScroll: true });
+    });
+    function step(by) {
       const vis = visible();
-      const row = vis[(vis.indexOf(rows[current]) + (e.key === "ArrowLeft" ? -1 : 1) + vis.length) % vis.length];
-      pick(rows.indexOf(row));
-      row.firstChild.focus({ preventScroll: true });
+      pick(rows.indexOf(vis[(vis.indexOf(rows[current]) + by + vis.length) % vis.length]));
+    }
+    const arrows = [["Previous project", -1, "M19 12H5M11 6l-6 6 6 6"], ["Next project", 1, "M5 12h14M13 6l6 6-6 6"]].map(([label, by, d]) => {
+      const b = el("button", `shelf-arrow ${by < 0 ? "is-back" : "is-next"}`);
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+      b.addEventListener("click", () => step(by));
+      stage.appendChild(b);
+      return b;
     });
 
     /* ----- The icons and how they move ----- */
@@ -803,13 +814,15 @@
     const icons = SITE.projects.map((_, i) => ({
       x: 0, y: SHELF.thick, z: 0, turnX: FLAT, turnY: 0, turnZ: 0, tipX: 0, tipZ: 0, grow: 1,
       vx: 0, vy: 0, vz: 0, wX: 0, wY: 0, wZ: 0, uX: 0, uZ: 0, vg: 0,
-      spot: [0, 0], flying: false, falling: false, twist: SHELF.twists[i % SHELF.twists.length], mode: "flat", wait: 0, half: 0, axes: [[1, 0, 0], [0, 0, -1], [0, 1, 0]], tint: [1, 1, 1],
+      d: 0, spot: [0, 0], leaving: 0, moving: false, flying: false, falling: false, twist: SHELF.twists[i % SHELF.twists.length], mode: "flat", wait: 0, half: 0, axes: [[1, 0, 0], [0, 0, -1], [0, 1, 0]], tint: [1, 1, 1],
     }));
     const canvas = el("canvas", "shelf-art");
     canvas.setAttribute("aria-hidden", "true");
     let painter = null;
     let lens = null; // the camera: { w, h, f, cx, cy, eye, right, up, back, view }
-    let place = SHELF.picked.wide; // where the picked one floats
+    let reach = 12; // how far from the middle an icon is out of sight
+    let pull = 0; // how far the row is being dragged
+    const place = SHELF.picked;
     let arrived = false; // they've come in
     let ready = false; // pictures loaded
     let onScreen = false;
@@ -818,21 +831,29 @@
     let clock = 0;
     let ratio = 0;
     let quality = 1;
-    const pointer = { on: false, x: 0, y: 0, px: 0, pz: 0, vx: 0, vz: 0, t: 0, over: -1, grab: -1, lean: [0, 0] };
+    const pointer = { on: false, x: 0, y: 0, px: 0, pz: 0, vx: 0, vz: 0, t: 0, over: -1, lean: [0, 0] };
 
     const isOut = (i) => rows[i].hidden;
-    // Gives every icon on show a place on the floor, moving each as little as possible
-    function arrange() {
-      const others = icons.map((_, i) => i).filter((i) => i !== current && !isOut(i));
-      const spots = shelfSpots(others.length, phone.matches);
-      place = phone.matches ? (others.length > 4 ? SHELF.picked.phone : SHELF.picked.phoneFew) : SHELF.picked.wide;
-      if (!arrived) { others.forEach((i, n) => { icons[i].spot = spots[n]; }); return; }
-      const free = spots.slice();
-      others.forEach((i) => {
+    // Gives every icon on show its place in the row. `by`: how many places the row slides; 0 when the filter changed
+    function arrange(by) {
+      const vis = icons.map((_, i) => i).filter((i) => !isOut(i));
+      const n = vis.length;
+      const middle = vis.indexOf(current);
+      arrows.forEach((b) => { b.hidden = n < 2; });
+      vis.forEach((i, k) => {
         const it = icons[i];
-        let best = 0;
-        free.forEach((s, n) => { if (Math.hypot(s[0] - it.x, s[1] - it.z) < Math.hypot(free[best][0] - it.x, free[best][1] - it.z)) best = n; });
-        [it.spot] = free.splice(best, 1);
+        const due = it.d - by; // where sliding would take it
+        it.d = ((k - middle + Math.floor((n - 1) / 2) + n) % n) - Math.floor((n - 1) / 2);
+        if (i !== current) it.spot = shelfSpot(it.d);
+        if (!arrived) return;
+        if (by) {
+          // Round the end: it leaves on one side and comes back in on the other
+          if (it.d !== due) it.leaving = Math.sign(due);
+          else if (it.x * it.spot[0] > 0) it.leaving = 0;
+        } else if (it.grow < 0.1) {
+          [it.x, it.z] = i === current ? [place.x, place.z] : it.spot;
+          it.moving = false;
+        } else if (i !== current && Math.abs(it.x - it.spot[0]) > 3) it.moving = true; // far: shrinks, and pops up there
       });
     }
 
@@ -866,9 +887,10 @@
     function pick(i) {
       if (i === current) return;
       const old = current;
+      const by = icons[i].d;
       current = i;
       describe();
-      icons[old].spot = icons[i].spot;
+      arrange(by);
       stand(i, !calm());
       lie(old, !calm());
       if (calm()) settle();
@@ -880,7 +902,7 @@
     function settle() {
       icons.forEach((it, i) => {
         const up = i === current;
-        Object.assign(it, { vx: 0, vy: 0, vz: 0, wX: 0, wY: 0, wZ: 0, uX: 0, uZ: 0, vg: 0, tipX: 0, tipZ: 0, wait: 0, flying: false, falling: false, mode: up ? "up" : "flat" });
+        Object.assign(it, { vx: 0, vy: 0, vz: 0, wX: 0, wY: 0, wZ: 0, uX: 0, uZ: 0, vg: 0, tipX: 0, tipZ: 0, wait: 0, leaving: 0, moving: false, flying: false, falling: false, mode: up ? "up" : "flat" });
         it.x = up ? place.x : it.spot[0];
         it.z = up ? place.z : it.spot[1];
         it.y = up ? place.y : SHELF.thick;
@@ -891,7 +913,7 @@
       });
       arrived = true;
     }
-    const upTilt = () => (phone.matches ? -0.72 : -0.62);
+    const upTilt = () => -0.62;
 
     // They skid in from both sides, then the picked one drops in and turns to face you
     function enter() {
@@ -913,11 +935,12 @@
     function move(dt) {
       icons.forEach((it, i) => {
         if (it.wait > 0) { it.wait -= dt; return; }
-        spring(it, "grow", "vg", isOut(i) ? 0 : it.mode === "up" ? place.grow : 1, 130, 15, dt);
+        if (it.moving && it.grow < 0.08) { it.moving = false; [it.x, it.z] = it.spot; it.vx = it.vz = 0; }
+        spring(it, "grow", "vg", isOut(i) || it.moving ? 0 : it.mode === "up" ? place.grow : 1, 130, 15, dt);
         if (it.grow < 0) { it.grow = 0; it.vg = 0; }
         if (it.mode === "up") {
           const bob = Math.sin(clock * 1.5);
-          spring(it, "x", "vx", place.x, 62, 11, dt);
+          spring(it, "x", "vx", place.x + pull * 0.45, 62, 11, dt);
           spring(it, "z", "vz", place.z, 62, 11, dt);
           spring(it, "y", "vy", place.y + bob * 0.05, 62, 10.5, dt);
           spring(it, "turnX", "wX", upTilt() + pointer.lean[1] * 0.16, 52, 10.5, dt);
@@ -929,20 +952,12 @@
         }
         spring(it, "turnX", "wX", FLAT, 95, 13, dt);
         spring(it, "turnY", "wY", 0, 95, 13, dt);
-        if (pointer.grab === i) {
-          spring(it, "x", "vx", pointer.px, 190, 20, dt);
-          spring(it, "z", "vz", pointer.pz, 190, 20, dt);
-          spring(it, "y", "vy", 1.15, 150, 17, dt);
-          spring(it, "tipX", "uX", Math.max(-0.7, Math.min(0.7, it.vz * 0.05)), 90, 11, dt);
-          spring(it, "tipZ", "uZ", Math.max(-0.7, Math.min(0.7, -it.vx * 0.05)), 90, 11, dt);
-          spring(it, "turnZ", "wZ", it.twist, 30, 6, dt);
-          return;
-        }
+        if (it.leaving && it.x * it.leaving > reach) { it.x = Math.sign(it.spot[0]) * Math.max(reach, Math.abs(it.spot[0])); it.leaving = 0; }
         // The cursor lifts the one it's on and shoves whatever it sweeps through
         let lift = 0;
         let tipX = 0;
         let tipZ = 0;
-        if (pointer.on && pointer.over !== current && pointer.grab < 0 && it.y < 0.9) {
+        if (pointer.on && pointer.over !== current && !pull && it.y < 0.9) {
           const dx = it.x - pointer.px;
           const dz = it.z - pointer.pz;
           const near = Math.max(0, 1 - Math.hypot(dx, dz) / 1.25);
@@ -955,7 +970,7 @@
           if (pointer.over === i && !it.falling) { lift = 0.2; tipX = lean(-dz * 0.3); tipZ = lean(dx * 0.3); }
         }
         const landed = it.y < 0.5;
-        spring(it, "x", "vx", it.spot[0], landed ? 34 : 46, landed ? 6.6 : 8, dt);
+        spring(it, "x", "vx", it.leaving ? it.leaving * (reach + 2) : it.spot[0] + pull, landed ? 34 : 46, landed ? 6.6 : 8, dt);
         spring(it, "z", "vz", it.spot[1], landed ? 34 : 46, landed ? 6.6 : 8, dt);
         spring(it, "turnZ", "wZ", it.twist, 26, 5, dt);
         spring(it, "tipX", "uX", tipX, 120, 11, dt);
@@ -963,7 +978,7 @@
         // How high its middle sits when it touches the floor, leaning or not
         const up = Math.min(1, Math.abs(Math.cos(it.tipX) * Math.cos(it.tipZ) * Math.sin(it.turnX)));
         const rest = (SHELF.thick * up + 0.78 * SHELF.size * Math.sqrt(1 - up * up)) * Math.max(0.2, it.grow);
-        if (it.flying && Math.hypot(it.x - it.spot[0], it.z - it.spot[1]) < 0.75) it.flying = false;
+        if (it.flying && Math.hypot(it.x - it.spot[0] - pull, it.z - it.spot[1]) < 0.75) it.flying = false;
         if (it.flying) it.vy += ((1.3 - it.y) * 120 - it.vy * 16) * dt; // over the heads of the others
         else if (lift && it.y < rest + lift + 0.05) it.vy += ((rest + lift - it.y) * 170 - it.vy * 15) * dt;
         else it.vy -= SHELF.gravity * dt;
@@ -981,10 +996,10 @@
       // Icons on the floor bump into each other
       for (let a = 0; a < icons.length; a++) {
         const p = icons[a];
-        if (p.mode !== "flat" || p.y > 0.7 || p.grow < 0.5 || p.wait > 0 || pointer.grab === a) continue;
+        if (p.mode !== "flat" || p.y > 0.7 || p.grow < 0.5 || p.wait > 0 || Math.abs(p.x) > reach) continue;
         for (let b = a + 1; b < icons.length; b++) {
           const q = icons[b];
-          if (q.mode !== "flat" || q.y > 0.7 || q.grow < 0.5 || q.wait > 0 || pointer.grab === b) continue;
+          if (q.mode !== "flat" || q.y > 0.7 || q.grow < 0.5 || q.wait > 0) continue;
           const dx = q.x - p.x;
           const dz = q.z - p.z;
           const d = Math.hypot(dx, dz) || 0.001;
@@ -1027,7 +1042,7 @@
         return [x4, ca * y4 - sa * z3, sa * y4 + ca * z3];
       };
       it.axes = [turn([1, 0, 0]), turn([0, 1, 0]), turn([0, 0, 1])];
-      it.half = it.wait > 0 && it.mode === "up" ? 0 : SHELF.size * it.grow;
+      it.half = (it.wait > 0 && it.mode === "up") || Math.abs(it.x) > reach + 1 ? 0 : SHELF.size * it.grow;
     }
 
     /* ----- The camera, and going from the screen to the floor ----- */
@@ -1037,15 +1052,16 @@
       const s = stage.getBoundingClientRect();
       const w = box.width;
       const h = Math.round(s.bottom - box.top + (phone.matches ? 90 : 190));
-      const look = phone.matches ? SHELF.lens.phone : SHELF.lens.wide;
-      const f = Math.min((w * look.span) / (phone.matches ? 0.363 : 1.0148), s.height / look.rows);
+      const look = SHELF.lens;
+      const { span, rows: fit, middle } = phone.matches ? look.phone : look.wide;
+      const f = Math.min(w * span, s.height / fit);
       const back = look.from.map((v, i) => v - look.at[i]);
       const far = Math.hypot(...back);
       back.forEach((v, i) => { back[i] = v / far; });
       const right = [1, 0, 0];
       const up = [0, back[2], -back[1]];
       const cx = w / 2;
-      const cy = s.top - box.top + s.height * look.middle;
+      const cy = s.top - box.top + s.height * middle;
       const e = look.from;
       const near = 1;
       const deep = 60;
@@ -1058,6 +1074,7 @@
         v[2].map((n) => -n),
       ];
       lens = { w, h, f, cx, cy, eye: e, right, up, back, view: new Float32Array([0, 1, 2, 3].flatMap((c) => rowsOut.map((r) => r[c]))) };
+      reach = (w / 2 / f) * (far + 1.5) + 1.3;
       canvas.style.height = `${h}px`;
       ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(SHELF.maxPixels / (w * h))) * quality;
       const [pw, ph] = [Math.round(w * ratio), Math.round(h * ratio)];
@@ -1105,6 +1122,7 @@
         const at = up ? toScreen(place.x, place.y, place.z) : toScreen(icons[i].spot[0], SHELF.thick, icons[i].spot[1]);
         const w = at.k * SHELF.size * 2 * (up ? place.grow : 1);
         const h = w * (up ? 1 : 0.86);
+        at.x = Math.max(w / 2, Math.min(box.width - w / 2, at.x)); // those out of sight wait at the edge
         Object.assign(b.style, { left: `${at.x - w / 2 - (s.left - box.left)}px`, top: `${at.y - h / 2 - (s.top - box.top)}px`, width: `${w}px`, height: `${h}px` });
       });
     }
@@ -1129,7 +1147,7 @@
       const fade = Math.exp(-dt * 14);
       pointer.vx *= fade;
       pointer.vz *= fade;
-      if (pointer.on && pointer.grab < 0) pointer.over = iconAt(pointer.x, pointer.y); // they move under a still cursor
+      if (pointer.on) pointer.over = iconAt(pointer.x, pointer.y); // they move under a still cursor
       const steps = Math.max(1, Math.ceil(dt / 0.008));
       for (let i = 0; i < steps; i++) move(dt / steps);
       paint();
@@ -1148,8 +1166,7 @@
       const box = section.getBoundingClientRect();
       const [x, y] = [e.clientX - box.left, e.clientY - box.top];
       const d = ray(x, y);
-      const height = pointer.grab >= 0 ? 1.15 : 0.45;
-      const t = (height - lens.eye[1]) / d[1];
+      const t = (0.45 - lens.eye[1]) / d[1];
       const [px, pz] = [d[0] * t + lens.eye[0], d[2] * t + lens.eye[2]];
       const dt = Math.max(0.004, (e.timeStamp - pointer.t) / 1000);
       if (pointer.on && dt < 0.12) {
@@ -1162,39 +1179,50 @@
     }
     let pressed = null;
     let aimed = -1; // the icon a press ended on
-    function letGo() {
-      if (pointer.grab >= 0) {
-        const it = icons[pointer.grab];
-        const speed = Math.hypot(it.vx, it.vz);
-        if (speed > 16) { it.vx *= 16 / speed; it.vz *= 16 / speed; }
-        it.vy = Math.max(it.vy, 1.5);
-        it.flying = Math.hypot(it.x - it.spot[0], it.z - it.spot[1]) > 3; // a long way from home: it flies back
+    // Dragging slides the row, one project at a time
+    function slide(e) {
+      if (!pressed.moved) {
+        if (Math.abs(e.clientX - pressed.x) < 8) return;
+        pressed.moved = true;
+        pressed.from = e.clientX;
+        canvas.classList.add("is-grabbing");
       }
-      pointer.grab = -1;
+      const unit = lens.f / Math.hypot(...lens.eye); // pixels
+      let far = (e.clientX - pressed.from) / unit;
+      while (Math.abs(far) > SHELF.drag) {
+        const way = Math.sign(far);
+        step(-way);
+        pressed.stepped = true;
+        pressed.from += way * SHELF.drag * unit;
+        far -= way * SHELF.drag;
+      }
+      pull = calm() ? 0 : far * 0.8;
+      pressed.far = far;
+    }
+    function letGo() {
+      pull = 0;
       pressed = null;
       canvas.classList.remove("is-grabbing");
     }
     canvas.addEventListener("pointermove", (e) => {
       if (!ready || !arrived) return;
       const over = follow(e);
-      if (pressed && pointer.grab < 0 && pressed.i >= 0 && pressed.i !== current && !calm() && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) {
-        pointer.grab = pressed.i;
-        pressed.moved = true;
-        canvas.classList.add("is-grabbing");
-      }
-      pointer.on = e.pointerType === "mouse" || pointer.grab >= 0;
+      if (pressed && visible().length > 1) slide(e);
+      pointer.on = e.pointerType === "mouse";
       pointer.over = over;
       canvas.classList.toggle("is-over", over >= 0);
       start();
     });
     canvas.addEventListener("pointerdown", (e) => {
       if (!ready || !arrived || e.button > 0) return;
-      pressed = { i: follow(e), x: e.clientX, y: e.clientY, moved: false };
-      if (pressed.i >= 0) { try { canvas.setPointerCapture(e.pointerId); } catch { /* it already lifted */ } }
+      pressed = { i: follow(e), x: e.clientX, y: e.clientY, moved: false, stepped: false, far: 0 };
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* it already lifted */ }
     });
     canvas.addEventListener("pointerup", (e) => {
       aimed = pressed && !pressed.moved && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 10 ? pressed.i : -1;
+      if (pressed && !pressed.stepped && Math.abs(pressed.far) > 0.35) step(-Math.sign(pressed.far)); // a short swipe
       letGo();
+      start();
       if (e.pointerType !== "mouse") Object.assign(pointer, { on: false, over: -1, lean: [0, 0] });
     });
     // Acts on the click, not the lift: a finger's click comes later, and would land on the project card just opened
@@ -1204,7 +1232,7 @@
       aimed = -1;
     });
     canvas.addEventListener("pointercancel", () => { letGo(); Object.assign(pointer, { on: false, over: -1, lean: [0, 0] }); });
-    canvas.addEventListener("pointerleave", () => { if (pointer.grab < 0) Object.assign(pointer, { on: false, over: -1, lean: [0, 0] }); });
+    canvas.addEventListener("pointerleave", () => { if (!pressed) Object.assign(pointer, { on: false, over: -1, lean: [0, 0] }); });
 
     /* ----- Filtering ----- */
     onWorkFilter = () => {
@@ -1216,7 +1244,7 @@
         lie(old, false);
         describe();
       }
-      arrange();
+      arrange(0);
       if (calm() || !arrived) { if (arrived) settle(); }
       seat();
       start();
@@ -1224,7 +1252,7 @@
 
     /* ----- Starting up ----- */
     describe(true);
-    arrange();
+    arrange(0);
     const size = () => ((window.devicePixelRatio || 1) > 1.4 && !phone.matches ? 1024 : 512);
     async function load() {
       try { await document.fonts.load('900 40px "Archivo Expanded"', "g"); } catch { /* the fallback font draws the letter */ }
@@ -1248,20 +1276,18 @@
       if (painter) return;
       canvas.remove();
       stage.classList.add("is-flat");
-      buttons.forEach((b) => b.removeAttribute("style")); // no longer placed over the drawing
+      buttons.forEach((b) => { b.removeAttribute("style"); b.tabIndex = 0; }); // no longer placed over the drawing
       load();
     });
     section.prepend(canvas);
     aim();
     seat();
     const refit = () => {
-      if (phone.matches !== refit.phone) { refit.phone = phone.matches; arrange(); if (arrived && calm()) settle(); }
       aim();
       seat();
       if (painter && ready && arrived) paint(); // a resized canvas is blank
       start();
     };
-    refit.phone = phone.matches;
     if ("ResizeObserver" in window) { const ro = new ResizeObserver(refit); ro.observe(stage); ro.observe(section); }
     else window.addEventListener("resize", refit);
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); ready = false; canvas.classList.remove("is-drawn"); });

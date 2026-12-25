@@ -302,6 +302,13 @@ body.is-loading { overflow: hidden; }
 .shelf-list { list-style: none; }
 .shelf-icon { position: absolute; border-radius: 24%; }
 .shelf:not(.is-flat) .shelf-icon { pointer-events: none; }
+/* The arrows sit on both sides of the project's name, right under the shelf */
+.shelf-arrow { position: absolute; top: calc(100% + 16px); display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid #000; border-radius: 50%; background: #fff; pointer-events: auto; transition: background .2s, color .2s; }
+.shelf-arrow.is-back { left: max(20px, 50% - 470px); }
+.shelf-arrow.is-next { right: max(20px, 50% - 470px); }
+.shelf-arrow:hover { background: #000; color: #fff; }
+.shelf-arrow[hidden], .is-flat .shelf-arrow { display: none; }
+.shelf-arrow svg { width: 26px; height: 26px; }
 .work-row[hidden] { display: none; }
 /* Browsers without WebGL get the same icons, flat */
 .shelf.is-flat { height: auto; padding: 40px var(--pad) 24px; pointer-events: auto; }
@@ -714,18 +721,18 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .say-hi-ring text { font-size: 25px; }
   .say-hi-sticker { width: 158px; height: 158px; } .say-hi-sticker .wave { font-size: 44px; } .say-hi-sticker .serif { font-size: 36px; }
   .projects-head { margin-bottom: 32px; }
-  /* Phones: the shelf is taller, with the picked icon behind rows of three or four */
   .projects { padding-bottom: 40px; }
   .projects-side { width: auto; min-width: 0; padding: 0; }
   .projects-head .key-sound { top: -4px; }
   .shelf-filter { margin-left: -4px; gap: 2px; }
-  .shelf-filter button { font-size: 17px; padding: 11px 11px; }
-  .shelf { height: 122vw; }
+  .shelf-filter button { font-size: 17px; padding: 11px min(11px, 2.7vw); }
+  .shelf { height: 86vw; }
+  .shelf-arrow { top: auto; bottom: 0; width: 48px; height: 48px; }
   .is-flat .shelf-icon { width: 72px; height: 72px; } .shelf.is-flat { height: auto; padding: 28px 16px; } .is-flat .shelf-list { gap: 12px; }
-  .shelf-info h3 { font-size: 60px; }
+  .shelf-info h3 { font-size: min(60px, (100vw - 40px) / var(--letters, 1) / .54); line-height: 57px; white-space: nowrap; }
   .shelf-info p { font-size: 20px; margin-top: 8px; }
-  .shelf-actions { margin-top: 18px; }
-  .shelf-actions a, .shelf-open { font-size: 17px; padding: 11px 16px; }
+  .shelf-actions { margin-top: 18px; gap: 6px; }
+  .shelf-actions a, .shelf-open { font-size: 16px; padding: 11px 13px; }
   .ticker p { font-size: 18px; }
   /* Phones: the chat fills the space below the navbar. Fields stay at 16px+ so iOS doesn't zoom in on them */
   .contact-sheet { height: 100%; }
