@@ -364,7 +364,7 @@ const SITE = {
       name: "QR Generator", tagline: "Any link to a QR code.", platform: "Desktop · Python", cats: ["desktop"],
       stack: "Python · qrcode",
       // The script is on this branch; the repo's main one only has the readme
-      source: "https://github.com/vabxsen/Qr-Generator/tree/master",
+      source: "https://github.com/vabxsen/Qr-Generator",
       summary: "A tiny Python script that turns any link into a QR code and saves it as a picture. Three lines, one job.",
       features: [
         "Paste a link into the script and run it",
