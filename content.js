@@ -368,40 +368,38 @@ const SITE = {
   ],
   tools: ["React", "TypeScript", "JavaScript", "Tailwind CSS", "Electron", "Python", "Firebase", "Kotlin", "Android", "Jetpack Compose", "Figma", "UI/UX Design", "Git & GitHub"],
 
-  // The metro map under Open Source. Each line is a kind of app, each stop one project from the list above, oldest first.
-  // at: how far along the map a stop sits, in % (computers; phones and tablets list them downwards).
-  // also: a second line this project belongs to, which then bends over to meet it there.
-  // does: what the card says when someone points at the stop. Its button opens the project's source.
-  // lane: which upright track a line uses on phones. row: how far down the map it runs on computers.
-  metro: [
-    { line: "Web", color: "#0088cc", row: 0, lane: 0, stops: [
-      { project: "Dailynx", at: 14.4, does: "A habit tracker with streaks, sleep and an AI coach" },
-      { project: "PricePilot", at: 22.8, does: "Watches a product’s price and charts it" },
-      { project: "NexRig", at: 30.7, does: "Plans a PC build and checks that the parts fit" },
-      { project: "Slip", at: 37.2, does: "Sends files straight from one device to another" },
-      { project: "PinDrop", at: 43.8, does: "Shares a location only after someone says yes" },
-      { project: "Arsenal Atlas", at: 53, does: "A picture encyclopedia of military equipment" },
-      { project: "Folio", at: 61.2, does: "A file manager that lives in the browser" },
-    ] },
-    { line: "Android", color: "#1f9d4a", row: 147, lane: 1, stops: [
-      { project: "Scoop", at: 17.9, does: "Downloads video, audio and images to your phone" },
-      { project: "Gecko AI", at: 37.7, also: "AI", does: "Chats with AI models using your own key" },
-      { project: "Kimi", at: 56.2, does: "A joyful, private habit tracker" },
-      { project: "Budgie", at: 75.5, also: "Web", does: "Keeps track of subscriptions and renewals" },
-      { project: "MindKit", at: 84.4, also: "AI", does: "Nine AI tools that run on the phone itself" },
-      { project: "Caden", at: 91.6, does: "Opens PDFs, Office files and e-books offline" },
-      { project: "Zipp", at: 97.8, does: "Makes and scans QR codes" },
-    ] },
-    { line: "AI", color: "#d747a7", row: 265, lane: 2, stops: [] },
-    { line: "Desktop", color: "#ff8a3c", dark: true, row: 367, lane: 0, stops: [
-      { project: "QR Generator", at: 19.2, does: "A tiny Python script that makes QR codes" },
-      { project: "CoreMonitor", at: 34.2, does: "Shows every sensor in your PC, live" },
-      { project: "Legion Hub", at: 48.7, does: "Monitors and controls Lenovo Legion laptops" },
-      { project: "PS2PC", at: 61.9, does: "Turns PS5 programs into PC ones. A fork of AnyPS5" },
-      { project: "Zenode", at: 74.2, does: "Fast Markdown notes, kept as plain files" },
-      { project: "WindFox Studio", at: 89.6, does: "Sets up a new Windows PC in one go" },
-    ] },
-  ],
+  // The Open Source board. The live numbers come from GitHub through api/github.js; the stars, languages, repos and days
+  // here are a copy saved on 2026-12-25, shown only when GitHub can't be reached. does: what a project's icon says when
+  // pointed at. days.counts: updates per day up to `until`, oldest first, starting on a Sunday.
+  github: {
+    projects: [
+      { project: "Scoop", does: "Downloads video, audio and images to your phone", language: "Kotlin", stars: 24 },
+      { project: "Kimi", does: "A joyful, private habit tracker", language: "Kotlin", stars: 0 },
+      { project: "Budgie", does: "Keeps track of subscriptions and renewals", language: "Kotlin", stars: 0 },
+      { project: "Zenode", does: "Fast Markdown notes, kept as plain files", language: "TypeScript", stars: 0 },
+      { project: "Dailynx", does: "A habit tracker with streaks, sleep and an AI coach", language: "TypeScript", stars: 2 },
+      { project: "PricePilot", does: "Watches a product’s price and charts it", language: "TypeScript", stars: 4 },
+      { project: "PinDrop", does: "Shares a location only after someone says yes", language: "TypeScript", stars: 1 },
+      { project: "NexRig", does: "Plans a PC build and checks that the parts fit", language: "TypeScript", stars: 2 },
+      { project: "Gecko AI", does: "Chats with AI models using your own key", language: "Kotlin", stars: 0 },
+      { project: "Slip", does: "Sends files straight from one device to another", language: "TypeScript", stars: 2 },
+      { project: "Arsenal Atlas", does: "A picture encyclopedia of military equipment", language: "TypeScript", stars: 1 },
+      { project: "WindFox Studio", does: "Sets up a new Windows PC in one go", language: "TypeScript", stars: 0 },
+      { project: "MindKit", does: "Nine AI tools that run on the phone itself", language: "Kotlin", stars: 0 },
+      { project: "Caden", does: "Opens PDFs, Office files and e-books offline", language: "Kotlin", stars: 0 },
+      { project: "Zipp", does: "Makes and scans QR codes", language: "Kotlin", stars: 0 },
+      { project: "Legion Hub", does: "Monitors and controls Lenovo Legion laptops", language: "C#", stars: 0 },
+      { project: "PS2PC", does: "Turns PS5 programs into PC ones. A fork of AnyPS5", language: "C++", stars: 4 },
+      { project: "Folio", does: "A file manager that lives in the browser", language: "JavaScript", stars: 0 },
+      { project: "CoreMonitor", does: "Shows every sensor in your PC, live", language: "C#", stars: 0 },
+      { project: "QR Generator", does: "A tiny Python script that makes QR codes", language: "Python", stars: 2 },
+    ],
+    repos: 36, // all public repositories, also the ones not listed here
+    days: {
+      until: "2026-12-25",
+      counts: [0, 0, 4, 3, 0, 8, 9, 28, 33, 59, 9, 21, 9, 12, 8, 7, 6, 6, 7, 14, 12, 5, 0, 10, 0, 11, 63, 109, 15, 14, 4, 30, 40, 13, 6, 2, 2, 39, 0, 0, 0, 0, 2, 8, 0, 0, 0, 5, 0, 8, 3, 4, 0, 0, 1, 28, 4, 23, 31, 1, 9, 11, 5, 17, 8, 5, 3, 10, 10, 22, 11, 10, 13, 2, 31, 16, 14, 12, 1, 11, 5, 18, 1, 1, 1, 0, 2, 2, 0, 1, 3, 12, 23, 1, 1, 0, 0, 0, 6, 0, 8, 0, 0, 0, 0, 0, 12, 21, 8, 9, 14, 3, 44, 24, 3, 7, 4, 2, 0, 0, 4, 0, 0, 3, 1, 14, 2, 11, 1, 0, 9, 2, 8, 0, 15, 15, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 1, 6, 0, 6, 6, 3, 2, 0, 1, 7, 0, 3, 0, 0, 0, 11, 24],
+    },
+  },
 
   // The big keys under "What I Build". cat: which projects a key counts and shows, and whose pictures fly out of it.
   // typed: how pressing it ends the heading, "I build …". The symbols on the keys are set in tools/keys.html

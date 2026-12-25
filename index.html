@@ -19,7 +19,7 @@
 <meta property="og:title" content="Vaibhav Sen (vabxsen) — Developer & UI/UX Designer">
 <meta property="og:description" content="I make computers do interesting things. Part engineer, part creative thinker, 100% convinced there’s a better way to build it.">
 <!-- ?v= makes sharing apps fetch the image again; bump it whenever og-image.png changes (its source is tools/og-image.html) -->
-<meta property="og:image" content="https://vabxsen.vercel.app/og-image.png?v=5">
+<meta property="og:image" content="https://vabxsen.vercel.app/og-image.png?v=6">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -27,7 +27,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Vaibhav Sen (vabxsen) — Developer & UI/UX Designer">
 <meta name="twitter:description" content="I make computers do interesting things. Part engineer, part creative thinker, 100% convinced there’s a better way to build it.">
-<meta name="twitter:image" content="https://vabxsen.vercel.app/og-image.png?v=5">
+<meta name="twitter:image" content="https://vabxsen.vercel.app/og-image.png?v=6">
 <meta name="twitter:image:alt" content="Vaibhav Sen, developer &amp; UI/UX designer: the name in big black letters above colourful posters for Scoop, WindFox Studio, Gecko AI, Zenode and Caden">
 <!-- Structured data: tells search engines who this site is about -->
 <script type="application/ld+json">
@@ -213,15 +213,15 @@
 
     <!-- Links -->
     <section class="panel links" id="links">
-      <!-- Open source: a metro map of the projects (SITE.metro in content.js). Each line is a kind of app and each stop
-           a project; its card opens the code. renderMetro in script.js draws it and it draws itself on scroll -->
+      <!-- Open source: a board of tiles with numbers from GitHub (SITE.github in content.js). renderBoard in script.js
+           fills it, and the tiles come to life as they scroll into view -->
       <div class="oss">
         <div class="oss-head">
           <h2 class="label">Open Source</h2>
           <a href="#index" class="chip">Back to top <span aria-hidden="true">↑</span></a>
         </div>
-        <p class="metro-note">Every stop is a project you can open. Where two lines meet, it’s both.</p>
-        <div class="metro" data-metro></div>
+        <p class="oss-note">The code behind my projects, straight from my GitHub.</p>
+        <div class="board" data-board></div>
         <a class="oss-all" href="https://github.com/vabxsen?tab=repositories" target="_blank" rel="noopener">All repositories on GitHub <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
       </div>
       <!-- Big scrolling social links. The second set is a copy that only keeps the loop seamless -->

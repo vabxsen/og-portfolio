@@ -87,8 +87,8 @@
       return `<path d="M250 286L${from}L${to}Z" fill="#125a43"/>`;
     }).join("")}
       <g transform="translate(250 286) scale(.5) translate(-512 -522)">${LOGOS.windfox}</g>` },
-    // The curled g, as big as the paper allows
-    "Gecko AI": { bg: "#f6b3cf", ink: "#0a6b3d", y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko}</g>` },
+    // The curled g, as big as the paper allows, in black and white
+    "Gecko AI": { bg: "#fff", ink: "#000", y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko.replace("#0a6b3d", "#000")}</g>` },
     // The ribbon Z over a dotted page
     "Zenode": { bg: "#0b0b0f", ink: "#fb923c", ink2: "#fff", y: 622, draw: () => `${range(20).flatMap((row) => range(18).map((col) => `<circle cx="${14 + col * 28 + (row % 2 ? 14 : 0)}" cy="${14 + row * 28}" r="1.6" fill="#44444f"/>`)).join("")}
       <g transform="translate(250 286) scale(10) translate(-32 -32)">${LOGOS.zenode}</g>` },
@@ -3204,283 +3204,308 @@
     });
   }
 
-  /* ---------- Open source: a metro map of the projects ---------- */
-  // Each line is a kind of app, each stop a project (SITE.metro). A stop with `also` sits on two lines: the second
-  // bends over to meet the first. Wide screens run left to right; under METRO.across px it becomes a list running down.
-  // The lines draw themselves as the map scrolls into view, and each stop pops in as they reach it
-  const METRO = { across: 960, design: 1136, side: 26, bend: 26, top: 48, bottom: 26, step: 44, lanes: [12, 40, 68] };
+  /* ---------- Open source: a board of tiles with numbers from GitHub ---------- */
+  // It draws the numbers saved in SITE.github at once, then swaps in the live ones from api/github.js, which it asks for
+  // a little before the board scrolls into view. Every tile plays its own entrance the first time it is seen
+  const BOARD = {
+    ask: "/api/github",
+    languages: { TypeScript: "#1f49ff", Kotlin: "#d747a7", "C#": "#1f9d4a" }, // every other language is black "Others"
+    steps: [1, 4, 10, 20], // updates in a day from which a square gets its next, darker pink
+    pinks: ["#eceef1", "#ffc4e6", "#ff8fce", "#e254ab", "#a81f79"],
+    wave: { column: 24, row: 14, pop: 420 }, // ms between two squares popping in, and how long each takes
+    count: 1100, // ms a number takes to count up
+  };
 
-  /** A path through `points` with rounded corners */
-  function roundedPath(points, radius) {
-    const near = (from, to) => {
-      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      const k = length ? Math.min(radius, length / 2) / length : 0;
-      return `${(from[0] + (to[0] - from[0]) * k).toFixed(1)} ${(from[1] + (to[1] - from[1]) * k).toFixed(1)}`;
-    };
-    const middle = points.slice(1, -1).map((p, i) => `L${near(p, points[i])}Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${near(p, points[i + 2])}`);
-    return `M${points[0].join(" ")}${middle.join("")}L${points[points.length - 1].join(" ")}`;
-  }
-
-  function renderMetro() {
-    const box = document.querySelector("[data-metro]");
-    if (!box || !SITE.metro) return;
-    const NS = "http://www.w3.org/2000/svg";
-    const art = document.createElementNS(NS, "svg");
-    art.setAttribute("aria-hidden", "true");
-    const list = el("ol", "metro-stops");
-    const lines = SITE.metro.map((line) => {
-      const path = art.appendChild(document.createElementNS(NS, "path"));
-      path.setAttribute("stroke", line.color);
-      const sign = el("span", `metro-sign${line.dark ? " is-dark" : ""}`, line.line);
-      sign.style.setProperty("--c", line.color);
-      return { ...line, path, sign };
-    });
-    const lineOf = (name) => lines.find((line) => line.line === name);
-    const stops = lines.flatMap((line) => line.stops.map((stop) => {
-      const project = SITE.projects.find((p) => p.name === stop.project);
-      const link = el("a", "metro-stop");
-      link.href = project.source;
-      link.target = "_blank";
-      link.rel = "noopener";
-      link.style.setProperty("--c", line.color);
-      link.setAttribute("aria-label", `${stop.project}, ${line.line}${stop.also ? ` and ${stop.also}` : ""}: ${stop.does}. Open the code`);
-      const dot = el("span", "metro-dot");
-      link.append(dot, el("span", "metro-name", stop.project), el("span", "metro-does", stop.does));
-      const item = el("li");
-      item.append(link);
-      list.append(item);
-      return { ...stop, line, other: stop.also ? lineOf(stop.also) : null, link, dot };
-    }));
-    const time = el("div", "metro-time");
-    time.setAttribute("aria-hidden", "true");
-    time.append(el("span", "", "Oldest"), el("i"), el("span", "", "Newest"));
-    const card = el("div", "metro-card");
-    const cardName = el("b"), cardText = el("p"), cardLink = el("a", "", "Open the code ↗");
-    cardLink.target = "_blank";
-    cardLink.rel = "noopener";
-    cardLink.tabIndex = -1; // the stop itself is the link for the keyboard
-    card.setAttribute("aria-hidden", "true");
-    card.append(cardName, cardText, cardLink);
-    box.append(art, ...lines.map((line) => line.sign), list, time, card);
-
-    let across = true, width = 0, height = 0, k = 1;
-
-    // Left to right: a stop's place along the map comes from `at`, its height from its line
-    function layAcross() {
-      k = Math.min(1.45, Math.max(0.82, width / METRO.design));
-      const y = (line) => (METRO.top + line.row) * k;
-      const gap = METRO.side * k;
-      stops.forEach((stop) => {
-        stop.x = stop.at / 100 * width;
-        stop.y = y(stop.line);
-        stop.turn = stop.other ? Math.sign(stop.other.row - stop.line.row) : 0; // the side the second line comes from
-        stop.along = stop.x;
-        const { style } = stop.link;
-        style.left = `${stop.x}px`;
-        style.top = `${stop.y}px`;
-        stop.link.classList.toggle("is-under", stop.turn < 0);
-        stop.dot.style.setProperty("--long", stop.other ? `${gap}px` : "0px");
-        stop.dot.style.setProperty("--shift", `${stop.turn * gap / 2}px`);
-      });
-      lines.forEach((line) => {
-        const home = y(line);
-        const own = stops.filter((stop) => stop.line === line);
-        const meets = stops.filter((stop) => stop.other === line);
-        const points = [[20 * k, home]];
-        meets.forEach((stop, i) => {
-          const at = stop.y + stop.turn * gap;
-          const climb = Math.abs(at - home), flat = 18 * k;
-          points.push([stop.x - flat - climb, home], [stop.x - flat, at]);
-          if (i < meets.length - 1) points.push([stop.x + flat, at], [stop.x + flat + climb, home]);
-          else points.push([stop.x, at]);
-        });
-        if (!meets.length) points.push([own[own.length - 1].x, home]);
-        line.path.setAttribute("d", roundedPath(points, METRO.bend * k));
-        line.start = 0;
-        line.sign.style.left = "0px";
-        line.sign.style.top = `${home}px`;
-      });
-      height = (METRO.top + Math.max(...lines.map((line) => line.row)) + METRO.bottom + 34) * k;
-    }
-
-    // Downwards: every line with its own stops is a block, and a line that only meets others starts beside the first it meets
-    function layDown() {
-      k = 1;
-      let y = 18;
-      const lane = (line) => METRO.lanes[line.lane];
-      lines.filter((line) => line.stops.length).forEach((line) => {
-        const own = stops.filter((stop) => stop.line === line);
-        const guests = lines.filter((other) => !other.stops.length && own.some((stop) => stop.other === other));
-        line.start = y;
-        line.sign.style.left = `${lane(line) - 12}px`;
-        line.sign.style.top = `${y}px`;
-        guests.forEach((guest) => {
-          guest.start = y;
-          guest.signAt = lane(line) - 12 + line.sign.offsetWidth + 10;
-          guest.sign.style.left = `${guest.signAt}px`;
-          guest.sign.style.top = `${y}px`;
-        });
-        y += 50;
-        own.forEach((stop) => {
-          stop.x = lane(line);
-          stop.y = stop.along = y;
-          const { style } = stop.link;
-          style.left = "0px";
-          style.top = `${y}px`;
-          stop.link.classList.remove("is-under");
-          const far = stop.other ? lane(stop.other) - lane(line) : 0;
-          stop.dot.style.setProperty("--long", `${Math.abs(far)}px`);
-          stop.dot.style.setProperty("--shift", `${stop.x + far / 2}px`);
-          y += METRO.step;
-        });
-        y += 14;
-      });
-      lines.forEach((line) => {
-        const last = Math.max(...stops.filter((stop) => stop.line === line || stop.other === line).map((stop) => stop.y));
-        const points = [[lane(line), line.start], [lane(line), last]];
-        if (!line.stops.length) points.unshift([line.signAt + 14, line.start]);
-        line.path.setAttribute("d", roundedPath(points, 8));
-      });
-      height = y - 14 - METRO.step / 2 + 6;
-    }
-
-    // How much of the map is drawn, 0 to 1. The front moves along all the lines together
-    let shown = 0;
-    function draw() {
-      const front = shown * ((across ? width : height) + 30);
-      lines.forEach((line) => {
-        let length = 0;
-        if (shown >= 1) length = line.length;
-        else {
-          const i = line.table.findIndex(([at]) => at > front);
-          if (i < 0) length = line.length;
-          else if (i > 0) {
-            const [a, b] = [line.table[i - 1], line.table[i]];
-            length = a[1] + (b[1] - a[1]) * (front - a[0]) / (b[0] - a[0] || 1);
-          }
-        }
-        line.path.style.strokeDashoffset = String(line.length - length);
-        line.path.style.visibility = length > 0 ? "" : "hidden"; // a round cap would show as a dot
-        line.sign.classList.toggle("is-in", front > line.start);
-      });
-      stops.forEach((stop) => stop.link.classList.toggle("is-in", front >= stop.along));
-      time.style.setProperty("--drawn", String(shown));
-    }
-
-    function lay() {
-      width = box.clientWidth;
-      if (!width) return;
-      across = width >= METRO.across;
-      box.classList.toggle("is-across", across);
-      if (across) layAcross(); else layDown();
-      box.style.setProperty("--k", String(k));
-      box.style.height = `${height}px`;
-      art.setAttribute("width", String(width));
-      art.setAttribute("height", String(Math.ceil(height)));
-      lines.forEach((line) => {
-        line.length = line.path.getTotalLength();
-        line.path.style.strokeDasharray = `${line.length} ${line.length + 40}`;
-        line.table = range(81).map((i) => {
-          const point = line.path.getPointAtLength(line.length * i / 80);
-          return [across ? point.x : point.y, line.length * i / 80];
-        });
-      });
-      hide();
-      draw();
-    }
-
-    /* The card. On the wide map it sits by its stop; on phones it slides up from the bottom of the screen, so it never
-       covers the next stops. In between, each stop already says what it does, so there is none */
-    const cardless = () => !across && window.matchMedia("(min-width: 640px)").matches;
-    let current = null, leaving = 0;
-    function show(stop) {
-      clearTimeout(leaving);
-      if (current === stop || cardless()) return;
-      if (current) current.link.classList.remove("is-on");
-      const fresh = !current;
-      current = stop;
-      stop.link.classList.add("is-on");
-      cardName.textContent = stop.project;
-      cardText.textContent = stop.does;
-      cardLink.href = stop.link.href;
-      if (across) {
-        const w = card.offsetWidth, h = card.offsetHeight, reach = 22 * k, side = METRO.side * k;
-        const x = Math.min(width - w, Math.max(0, stop.x - w / 2));
-        const below = stop.y + reach + (stop.turn > 0 ? side : 0);
-        const up = stop.turn < 0 || below + h > height + 40;
-        const above = stop.y - h - (stop.turn < 0 ? reach + side : 50 * k);
-        card.classList.toggle("is-up", up);
-        card.classList.toggle("is-jump", fresh); // appears in place, then glides between stops
-        card.style.setProperty("--x", `${x.toFixed(1)}px`);
-        card.style.setProperty("--y", `${(up ? above : below).toFixed(1)}px`);
-        card.style.setProperty("--from", `${(stop.x - x).toFixed(1)}px`);
-        if (fresh) void card.offsetWidth;
-        card.classList.remove("is-jump");
-      }
-      card.classList.add("is-on");
-    }
-    function hide() {
-      clearTimeout(leaving);
-      if (current) current.link.classList.remove("is-on");
-      current = null;
-      card.classList.remove("is-on");
-    }
-    const stopAt = (target) => stops.find((stop) => stop.link === target.closest?.(".metro-stop"));
-    let finger = false;
-    box.addEventListener("pointerdown", (e) => { finger = e.pointerType !== "mouse"; });
-    box.addEventListener("pointerover", (e) => {
-      if (e.pointerType !== "mouse") return;
-      const stop = stopAt(e.target);
-      if (stop) show(stop);
-      else if (card.contains(e.target)) clearTimeout(leaving);
-      else if (current) { clearTimeout(leaving); leaving = setTimeout(hide, 160); }
-    });
-    box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { clearTimeout(leaving); leaving = setTimeout(hide, 160); } });
-    // A mouse click opens the code. A tap shows the card first, whose button opens it
-    list.addEventListener("click", (e) => {
-      const stop = stopAt(e.target);
-      if (!stop || !finger || cardless()) return;
-      finger = false;
-      e.preventDefault();
-      if (current === stop) hide(); else show(stop);
-    });
-    document.addEventListener("pointerdown", (e) => { if (current && !stopAt(e.target) && !card.contains(e.target)) hide(); });
-    list.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) show(stopAt(e.target)); });
-    list.addEventListener("focusout", (e) => { if (!list.contains(e.relatedTarget) && !card.contains(e.relatedTarget) && !finger) hide(); });
-    box.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
-    if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) hide(); }).observe(box);
-
-    /* Drawing on scroll. It follows the scroll down, eased, and never undraws */
-    let goal = 0, raf = 0, last = 0;
+  function renderBoard() {
+    const box = document.querySelector("[data-board]");
+    if (!box || !SITE.github) return;
     const calm = () => reduceMotion || motionPaused;
-    function frame(now) {
-      raf = 0;
-      const dt = Math.min(50, now - last || 16);
-      last = now;
-      shown += (goal - shown) * (1 - Math.exp(-dt / 200));
-      if (goal - shown < 0.002) shown = goal;
-      if (calm()) shown = goal = 1;
-      draw();
-      if (shown < goal) raf = requestAnimationFrame(frame);
-      else if (shown >= 1) window.removeEventListener("scroll", follow);
+    const plural = (n, word) => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`;
+    const icon = (name) => {
+      const { bg, art } = ICON_ART[name] || { bg: "#000", art: "" };
+      return { bg, svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg>` };
+    };
+    const items = SITE.github.projects.map((item) => {
+      const project = SITE.projects.find((p) => p.name === item.project);
+      return { ...item, url: project.source, repo: project.source.split("/").pop() };
+    });
+    let { days, repos } = SITE.github;
+
+    const tile = (kind, title, tag = "div") => {
+      const node = el(tag, `tile tile-${kind}`);
+      const head = el("p", "tile-title", title);
+      node.append(head);
+      box.append(node);
+      return { node, head };
+    };
+    const outside = (link, url) => { link.href = url; link.target = "_blank"; link.rel = "noopener"; };
+
+    /** A number that counts up when its tile is first seen, and glides on if a newer one comes in */
+    function counter(node) {
+      let shown = 0, goal = 0, raf = 0, seen = false;
+      const put = (n) => { shown = n; node.textContent = Math.round(n).toLocaleString("en"); };
+      const run = () => {
+        cancelAnimationFrame(raf);
+        if (calm()) { put(goal); return; }
+        const from = shown, start = performance.now();
+        const step = (now) => {
+          const t = calm() ? 1 : Math.min(1, Math.max(0, (now - start) / BOARD.count));
+          put(from + (goal - from) * (1 - (1 - t) ** 4));
+          if (t < 1) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+      };
+      return {
+        set(n) { goal = n; node.setAttribute("data-value", String(n)); if (seen) run(); },
+        play() { seen = true; run(); },
+      };
     }
-    function follow() {
-      const { top } = box.getBoundingClientRect();
-      const from = innerHeight * 0.86;
-      const until = Math.min(from - 200, innerHeight * 0.94 - height); // whole map on screen
-      goal = calm() ? 1 : Math.max(goal, Math.min(1, Math.max(0, (from - top) / (from - until))));
-      if (goal > shown && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+
+    /* Activity: a square for each day, a column for each week. One canvas, as 180 squares moving by themselves stutter */
+    const activity = tile("activity", "My last six months");
+    const total = el("span", "tile-total"), totalNumber = el("b");
+    total.append(totalNumber, " updates");
+    activity.head.append(total);
+    const grid = el("canvas", "days"), months = el("div", "months"), tip = el("div", "day-tip");
+    grid.setAttribute("role", "img");
+    months.setAttribute("aria-hidden", "true");
+    tip.setAttribute("aria-hidden", "true");
+    activity.node.append(grid, months, tip);
+    const totalCount = counter(totalNumber);
+    const paper = grid.getContext("2d");
+    let squares = [], weeks = 1, cell = 0, space = 0, waved = calm() ? Infinity : 0, pointed = -1;
+    const waveEnd = () => weeks * BOARD.wave.column + 7 * BOARD.wave.row + BOARD.wave.pop;
+    function paint() {
+      paper.clearRect(0, 0, grid.width, grid.height);
+      squares.forEach(({ level }, i) => {
+        const week = Math.floor(i / 7), day = i % 7;
+        const t = Math.min(1, (waved - week * BOARD.wave.column - day * BOARD.wave.row) / BOARD.wave.pop);
+        if (t <= 0) return;
+        const size = cell * (1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2) * (i === pointed ? 1 + space / cell : 1); // eases out past full size and back
+        paper.globalAlpha = Math.min(1, t * 2);
+        paper.fillStyle = BOARD.pinks[level];
+        paper.beginPath();
+        const edge = space + (cell - size) / 2, square = [week * (cell + space) + edge, day * (cell + space) + edge, size, size];
+        if (paper.roundRect) paper.roundRect(...square, size * 0.28); else paper.rect(...square); // older phones get plain corners
+        paper.fill();
+      });
     }
-    if (calm()) shown = goal = 1;
-    lay();
-    if (shown < 1) {
-      window.addEventListener("scroll", follow, { passive: true });
-      document.querySelector("[data-motion-toggle]")?.addEventListener("click", () => requestAnimationFrame(follow));
-      follow();
+    /** Fits the squares to the tile. The canvas is a gap larger on every side, so a square can grow at the edge */
+    function fit() {
+      const width = months.clientWidth;
+      if (!width) return;
+      const scale = Math.min(3, window.devicePixelRatio || 1);
+      space = Math.min(4, Math.max(2, width * 0.0065));
+      cell = (width - space * (weeks - 1)) / weeks;
+      const full = [width + space * 2, cell * 7 + space * 8];
+      grid.width = Math.round(full[0] * scale);
+      grid.height = Math.round(full[1] * scale);
+      grid.style.width = `${full[0]}px`;
+      grid.style.height = `${full[1]}px`;
+      grid.style.margin = `auto ${-space}px ${-space}px`;
+      months.style.columnGap = `${space}px`;
+      paper.setTransform(grid.width / full[0], 0, 0, grid.height / full[1], 0, 0);
+      paint();
     }
-    const again = () => { if (box.clientWidth !== width) { lay(); if (shown < 1) follow(); } };
-    if ("ResizeObserver" in window) new ResizeObserver(again).observe(box); else window.addEventListener("resize", again);
-    document.fonts.ready.then(() => { if (!across) lay(); }); // the signs' widths place their neighbours
+    function wave() {
+      const start = performance.now();
+      const step = (now) => {
+        waved = calm() ? Infinity : Math.max(0, now - start);
+        paint();
+        if (waved < waveEnd()) requestAnimationFrame(step); else waved = Infinity;
+      };
+      requestAnimationFrame(step);
+    }
+    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(months); else window.addEventListener("resize", fit);
+    function drawDays() {
+      const { until, counts } = days;
+      const first = new Date(`${until}T00:00:00Z`);
+      first.setUTCDate(first.getUTCDate() - counts.length + 1);
+      weeks = Math.ceil(counts.length / 7);
+      box.style.setProperty("--weeks", String(weeks));
+      months.textContent = "";
+      const starts = []; // where each month begins: its first week and its name
+      let month = -1;
+      squares = counts.map((count, i) => {
+        const date = new Date(first);
+        date.setUTCDate(date.getUTCDate() + i);
+        const week = Math.floor(i / 7);
+        if (i % 7 === 0 && date.getUTCMonth() !== month) {
+          month = date.getUTCMonth();
+          starts.push([Math.floor(i / 7), date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })]);
+        }
+        const on = date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+        return { level: BOARD.steps.filter((step) => count >= step).length, tip: `${count ? plural(count, "update") : "No updates"} on ${on}` };
+      });
+      // A month's name goes under its first full week, unless the next month or the edge is too close to leave room
+      starts.forEach(([week, name], i) => {
+        if ((starts[i + 1]?.[0] ?? weeks) - week < 2) return;
+        const label = el("span", "", name);
+        label.style.gridColumnStart = String(week + 1);
+        months.append(label);
+      });
+      fit();
+      const sum = counts.reduce((a, b) => a + b, 0);
+      totalCount.set(sum);
+      grid.setAttribute("aria-label", `${plural(sum, "update")} on GitHub in the last ${weeks} weeks, on ${plural(counts.filter(Boolean).length, "day")}`);
+    }
+    const showTip = (e) => {
+      const from = activity.node.getBoundingClientRect(), at = grid.getBoundingClientRect(), pitch = cell + space;
+      const week = Math.floor((e.clientX - at.left - space / 2) / pitch), day = Math.floor((e.clientY - at.top - space / 2) / pitch);
+      const i = week >= 0 && day >= 0 && day < 7 ? week * 7 + day : -1;
+      if (i === pointed) return;
+      pointed = squares[i] ? i : -1;
+      paint();
+      tip.classList.toggle("is-on", pointed >= 0);
+      if (pointed < 0) return;
+      tip.textContent = squares[i].tip;
+      const half = tip.offsetWidth / 2, middle = at.left - from.left + space + week * pitch + cell / 2;
+      tip.style.left = `${Math.min(from.width - half - 8, Math.max(half + 8, middle)) - activity.node.clientLeft}px`;
+      tip.style.top = `${at.top - from.top + space + day * pitch - activity.node.clientTop}px`;
+    };
+    const hideTip = () => { if (pointed < 0) return; pointed = -1; paint(); tip.classList.remove("is-on"); };
+    grid.addEventListener("pointermove", showTip);
+    grid.addEventListener("pointerdown", showTip);
+    grid.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(); });
+    document.addEventListener("pointerdown", (e) => { if (e.target !== grid) hideTip(); });
+
+    /* Two big numbers */
+    const big = (kind, title) => {
+      const { node } = tile(kind, title);
+      const line = el("p", "tile-number"), number = el("span");
+      line.append(number);
+      node.append(line);
+      return { line, count: counter(number) };
+    };
+    const projectCount = big("projects", "Open projects").count;
+    const starTile = big("stars", "Stars so far"), starCount = starTile.count;
+    const star = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5-5.8-3.2-5.8 3.2 1.3-6.5-4.8-4.5 6.5-.8z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+    starTile.line.insertAdjacentHTML("beforeend", star);
+
+    /* The most starred project */
+    const top = tile("top", "Most starred", "a");
+    const topName = el("p", "tile-name"), topStars = el("p", "tile-rating"), topNumber = el("span"), topArt = el("div", "tile-art");
+    topStars.innerHTML = star;
+    topStars.append(topNumber);
+    top.node.append(topName, topStars, topArt);
+    const topCount = counter(topNumber);
+    let best = null;
+    function drawTop() {
+      const next = items.reduce((a, b) => (b.stars > a.stars ? b : a));
+      topCount.set(next.stars);
+      top.node.setAttribute("aria-label", `Most starred: ${next.project}, ${plural(next.stars, "star")}. Open its code`);
+      if (next === best) return;
+      best = next;
+      const { bg, svg } = icon(next.project);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16));
+      top.node.classList.toggle("is-dark", r * 0.3 + g * 0.59 + b * 0.11 < 140);
+      top.node.style.background = bg;
+      topName.textContent = next.project;
+      topArt.innerHTML = svg;
+      outside(top.node, next.url);
+    }
+
+    /* Languages */
+    const made = tile("made", "Made with");
+    const bar = el("div", "made-bar"), key = el("ul", "made-key");
+    bar.setAttribute("aria-hidden", "true");
+    made.node.append(bar, key);
+    function drawLanguages() {
+      const names = [...Object.keys(BOARD.languages), "Others"];
+      const counts = names.map((name) => items.filter((item) => (name === "Others" ? !BOARD.languages[item.language] : item.language === name)).length);
+      bar.textContent = key.textContent = "";
+      names.forEach((name, i) => {
+        if (!counts[i]) return;
+        const part = el("i"), row = el("li"), dot = el("i");
+        for (const node of [part, dot]) node.style.background = BOARD.languages[name] || "#111";
+        part.style.flexGrow = String(counts[i]);
+        row.append(dot, name, el("b", "", String(counts[i])));
+        key.append(row);
+        bar.append(part);
+      });
+    }
+
+    /* The icons: each opens its code. Pointing at one puts its name and what it does in the title */
+    const pick = tile("pick", "Pick one to see its code");
+    const hint = pick.head.textContent;
+    const list = el("ul", "picks");
+    pick.node.append(list);
+    items.forEach((item, i) => {
+      const { bg, svg } = icon(item.project);
+      const row = el("li"), link = el("a", "pick"), face = el("span", "pick-icon");
+      row.style.setProperty("--i", String(i));
+      face.style.background = bg;
+      face.innerHTML = svg;
+      link.append(face, el("span", "pick-name", item.project));
+      link.setAttribute("aria-label", `${item.project}: ${item.does}`);
+      outside(link, item.url);
+      link.item = item;
+      row.append(link);
+      list.append(row);
+    });
+    const more = el("li", "pick-more"), moreLink = el("a", "pick"), moreFace = el("span", "pick-icon");
+    more.style.setProperty("--i", String(items.length));
+    outside(moreLink, document.querySelector(".oss-all").href);
+    moreLink.append(moreFace, el("span", "pick-name", "More"));
+    more.append(moreLink);
+    list.append(more);
+    const say = (link) => {
+      pick.head.textContent = "";
+      if (!link) pick.head.textContent = hint;
+      else if (link === moreLink) pick.head.textContent = moreLink.getAttribute("aria-label");
+      else pick.head.append(el("b", "", link.item.project), ` ${link.item.does}`);
+    };
+    list.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") say(e.target.closest(".pick")); });
+    list.addEventListener("pointerleave", () => say(null));
+    list.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) say(e.target); });
+    list.addEventListener("focusout", () => say(null));
+
+    function draw() {
+      drawDays();
+      projectCount.set(items.length);
+      starCount.set(items.reduce((sum, item) => sum + item.stars, 0));
+      drawTop();
+      drawLanguages();
+      const others = Math.max(0, repos - items.length);
+      more.hidden = !others;
+      moreFace.textContent = `+${others}`;
+      moreLink.setAttribute("aria-label", `${plural(others, "more project")} on GitHub`);
+    }
+    draw();
+
+    /* Live numbers. Anything that doesn't look right is left out, and the saved number stays */
+    const isCount = (n) => Number.isInteger(n) && n >= 0;
+    async function refresh() {
+      try {
+        const answer = await fetch(BOARD.ask);
+        if (!answer.ok) return;
+        const live = await answer.json();
+        if (live.repos) {
+          const found = Object.keys(live.repos).length;
+          items.forEach((item) => {
+            const repo = live.repos[item.repo];
+            if (isCount(repo?.stars)) item.stars = repo.stars;
+            if (typeof repo?.language === "string") item.language = repo.language;
+          });
+          if (found >= items.length) repos = found;
+        }
+        const next = live.days;
+        if (next && /^\d{4}-\d\d-\d\d$/.test(next.until) && next.counts?.length > 100 && next.counts.length <= 182 && next.counts.every(isCount)) days = next;
+        draw();
+      } catch { /* offline or blocked: the saved numbers stay */ }
+    }
+
+    const counters = new Map([[activity.node, totalCount], [box.querySelector(".tile-projects"), projectCount], [box.querySelector(".tile-stars"), starCount], [top.node, topCount]]);
+    const enter = (node) => { node.classList.add("is-in"); counters.get(node)?.play(); if (node === activity.node) wave(); };
+    const tiles = [...box.children];
+    if (!("IntersectionObserver" in window)) { tiles.forEach(enter); refresh(); return; }
+    new IntersectionObserver(([entry], observer) => { if (entry.isIntersecting) { observer.disconnect(); refresh(); } }, { rootMargin: "1500px 0px" }).observe(box);
+    const seen = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      seen.unobserve(entry.target);
+      enter(entry.target);
+    }), { threshold: 0.3 });
+    tiles.forEach((node) => seen.observe(node));
   }
 
   /* ---------- Pause / play all motion ---------- */
@@ -4040,7 +4065,7 @@
   setupButtonReveal();
   setupBigLinks();
   setupMotionToggle();
-  renderMetro();
+  renderBoard();
   setupMusic();
   setupPhoneControls();
   setupEyes();

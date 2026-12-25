@@ -390,59 +390,80 @@ body.is-loading { overflow: hidden; }
 
 /* ============ Links ============ */
 .links { padding-top: var(--pad); }
-/* Open source: a metro map of the projects (renderMetro in script.js). --k is the map's scale, --c a line's colour.
-   Wide (.is-across): names over their stops, lines left to right. Narrow: a list of stops running down */
+/* Open source: a board of tiles with numbers from GitHub (renderBoard in script.js) */
 .oss { position: relative; padding: 0 var(--pad); margin-bottom: var(--space-xl); }
 .oss-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 14px; }
 .oss-head .label { padding-left: 0; }
-.metro-note { margin-bottom: 40px; font-weight: 400; font-size: clamp(20px, 1.6vw, 26px); line-height: 1.2; color: var(--ink-64); }
-.metro { --k: 1; position: relative; }
-.metro > svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.metro path { fill: none; stroke-width: calc(13px * var(--k)); stroke-linecap: round; }
-.metro-stops { list-style: none; }
-.metro-sign { position: absolute; z-index: 1; padding: 0 12px; border-radius: 100px; background: var(--c); color: #fff; font-size: 20px; font-weight: 600; line-height: 34px; text-align: center; white-space: nowrap; transform: translateY(-50%) scale(0); transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
-.metro-sign.is-dark { color: #000; }
-.metro-sign.is-in { transform: translateY(-50%); }
-.is-across .metro-sign { min-width: calc(104px * var(--k)); padding: 0 calc(12px * var(--k)); font-size: calc(20px * var(--k)); line-height: calc(38px * var(--k)); }
-/* A stop. Narrow: a full-width row as tall as a fingertip */
-.metro-stop { position: absolute; width: 100%; height: 44px; margin-top: -22px; display: flex; align-items: center; padding-left: 98px; border-radius: 12px; }
-.metro-dot { --r: 10.5px; position: absolute; left: calc(var(--shift) - var(--long) / 2 - var(--r)); top: calc(50% - var(--r)); width: calc(var(--long) + var(--r) * 2); height: calc(var(--r) * 2); border: 4px solid #000; border-radius: 100px; background: #fff; transform: scale(0); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), background .15s; }
-.metro-name { font-size: 21px; font-weight: 500; line-height: 1.2; white-space: nowrap; opacity: 0; transform: translateX(-10px); transition: opacity .25s, transform .45s cubic-bezier(.34, 1.56, .64, 1); }
-.metro-does { display: none; opacity: 0; font-weight: 400; font-size: 19px; line-height: 1.15; color: var(--ink-64); transition: opacity .4s; }
-.metro-stop.is-in .metro-dot, .metro-stop.is-in .metro-name { opacity: 1; transform: none; }
-.metro-stop.is-in .metro-does { opacity: 1; }
-.metro-stop:not(.is-in) { pointer-events: none; }
-.metro-stop.is-on .metro-dot { background: var(--c); transform: scale(1.3); }
-.metro:not(.is-across) .metro-stop.is-on .metro-dot { transform: scale(1.15); }
-/* Wide: the box holds the name and the dot, and hangs so the dot sits on the line */
-.is-across .metro-stop { width: auto; height: calc(56px * var(--k)); margin-top: calc(-41px * var(--k)); padding: 0 calc(6px * var(--k)); align-items: flex-start; transform: translateX(-50%); }
-.is-across .metro-stop.is-under { margin-top: calc(-15px * var(--k)); align-items: flex-end; }
-.is-across .metro-dot { --r: calc(10.5px * var(--k)); left: calc(50% - var(--r)); top: calc(41px * var(--k) - var(--r) - var(--long) / 2 + var(--shift)); width: calc(var(--r) * 2); height: calc(var(--long) + var(--r) * 2); border-width: calc(4px * var(--k)); }
-.is-across .is-under .metro-dot { top: calc(15px * var(--k) - var(--r) - var(--long) / 2 + var(--shift)); }
-.is-across .metro-name { font-size: calc(19px * var(--k)); transform: translateY(8px); }
-.is-across .metro-stop.is-on .metro-name { transform: scale(1.14) translateY(-2px); }
-.is-across .metro-stop.is-on.is-under .metro-name { transform: scale(1.14) translateY(3px); }
-/* Oldest to newest, under the wide map */
-.metro-time { display: none; }
-.is-across .metro-time { position: absolute; left: calc(118px * var(--k)); right: 0; bottom: 0; display: flex; align-items: center; gap: 14px; font-weight: 400; font-size: calc(16px * var(--k)); line-height: 1; color: var(--ink-64); }
-.metro-time i { position: relative; flex: 1; height: 2px; background: rgba(0, 0, 0, .24); transform: scaleX(var(--drawn, 1)); transform-origin: left; }
-.metro-time i::after { content: ""; position: absolute; right: 0; top: -4px; width: 8px; height: 8px; border: solid rgba(0, 0, 0, .4); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-/* The card of the stop being pointed at (or tapped). It grows out of its stop (--from) and glides to the next */
-.metro-card { position: absolute; left: 0; top: 0; z-index: 3; width: 280px; padding: 18px 20px 20px; border-radius: 22px; background: #000; color: #fff; visibility: hidden; opacity: 0; transform: translate(var(--x, 0), var(--y, 0)) scale(.7); transform-origin: var(--from, 50%) 0; transition: transform .4s cubic-bezier(.34, 1.4, .64, 1), opacity .16s, visibility 0s .16s; }
-.metro-card.is-up { transform-origin: var(--from, 50%) 100%; }
-.metro-card.is-jump { transition: none; }
-.metro-card.is-on { visibility: visible; opacity: 1; transform: translate(var(--x, 0), var(--y, 0)); transition-delay: 0s; }
-/* A bridge, so the pointer can cross from the stop to the card */
-.metro-card::before { content: ""; position: absolute; inset: -14px 0; z-index: -1; }
-.metro-card b { display: block; font-size: 26px; font-weight: 600; line-height: 1.1; }
-.metro-card p { margin: 4px 0 14px; font-weight: 400; font-size: 19px; line-height: 1.2; color: rgba(255, 255, 255, .8); }
-.metro-card a { display: inline-block; padding: 11px 16px; border-radius: 100px; background: #fff; color: #000; font-size: 18px; font-weight: 500; line-height: 1; transition: background .2s; }
-/* Phones: the card slides up from the bottom of the screen */
-.metro:not(.is-across) .metro-card { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; padding: 16px 16px 16px 20px; transform: translateY(calc(100% + 24px)); transition: transform .4s cubic-bezier(.34, 1.2, .64, 1), opacity .2s .1s, visibility 0s .4s; }
-.metro:not(.is-across) .metro-card.is-on { transform: none; transition-delay: 0s; }
-.metro:not(.is-across) .metro-card p { margin: 4px 0 0; font-size: 18px; }
-.metro:not(.is-across) .metro-card a { grid-column: 2; grid-row: 1 / 3; }
-/* The last stop: every repo, as a black bar that turns magenta */
+.oss-note { margin-bottom: 32px; font-weight: 400; font-size: clamp(20px, 1.6vw, 26px); line-height: 1.2; color: var(--ink-64); }
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.tile { position: relative; display: flex; flex-direction: column; min-width: 0; padding: clamp(20px, 1.9vw, 30px); border-radius: 28px; overflow: hidden; }
+.tile-title { min-height: 1.25em; margin-bottom: 18px; font-size: clamp(18px, 1.45vw, 23px); font-weight: 500; line-height: 1.25; }
+.tile-activity, .tile-pick { grid-column: span 2; }
+.tile-activity { overflow: visible; border: 2px solid #e8eaed; }
+.tile-activity .tile-title { display: flex; justify-content: space-between; gap: 12px; }
+.tile-total { color: var(--ink-64); font-weight: 400; white-space: nowrap; }
+.tile-total b { color: #000; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The squares are drawn on a canvas; the months share its columns, one for each week */
+.days { display: block; margin-top: auto; }
+.months { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); min-height: 1em; }
+.months { margin-top: 10px; font-size: 14px; font-weight: 400; line-height: 1; color: var(--ink-64); }
+.months span { white-space: nowrap; width: 0; }
+.day-tip { position: absolute; z-index: 2; padding: 8px 12px; border-radius: 12px; background: #000; color: #fff; font-size: 15px; line-height: 1; white-space: nowrap; opacity: 0; transform: translate(-50%, calc(-100% - 2px)); transition: opacity .15s, transform .15s; pointer-events: none; }
+.day-tip.is-on { opacity: 1; transform: translate(-50%, calc(-100% - 8px)); }
+.tile-projects { background: #ffd84a; }
+.tile-stars { background: #000; color: #fff; }
+.tile-number { display: flex; align-items: center; gap: .12em; margin-top: auto; font-size: clamp(72px, 8.6vw, 136px); font-weight: 600; line-height: .8; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.tile-number .star { width: .5em; height: .5em; color: #ffd84a; transform: scale(0) rotate(-160deg); transition: transform .9s cubic-bezier(.34, 1.4, .64, 1) .35s; }
+.is-in .star { transform: none; }
+.tile-top .tile-title { margin-bottom: 6px; }
+.tile-top.is-dark { color: #fff; }
+.tile-name { position: relative; z-index: 1; font-size: clamp(32px, 3vw, 46px); font-weight: 600; line-height: 1; letter-spacing: -.02em; }
+.tile-rating { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; margin-top: 10px; background: none; color: inherit; font-size: clamp(22px, 1.9vw, 28px); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.tile-rating .star { width: 1em; height: 1em; }
+.tile-art { position: absolute; right: 5%; bottom: 5%; width: min(62%, 230px); transform: translate(30%, 30%) rotate(24deg); transition: transform .9s cubic-bezier(.22, 1.2, .36, 1); }
+.tile-art svg { display: block; width: 100%; height: auto; overflow: visible; }
+.is-in .tile-art { transform: none; }
+.tile-made { background: #eaf1ff; }
+.made-bar { display: flex; gap: 3px; height: 40px; border-radius: 13px; overflow: hidden; clip-path: inset(0 100% 0 0 round 13px); transition: clip-path 1.1s cubic-bezier(.22, 1, .36, 1) .1s; }
+.is-in .made-bar { clip-path: inset(0 0 0 0 round 13px); }
+.made-bar i { flex: 1 1 0; }
+.made-key { margin-top: auto; padding-top: 18px; list-style: none; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.6; }
+.made-key li { display: flex; align-items: center; gap: 12px; }
+.made-key i { width: 14px; height: 14px; border-radius: 50%; }
+.made-key b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile-pick { background: #f4f5f7; }
+.tile-pick .tile-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-pick .tile-title:has(b) { font-weight: 400; }
+.tile-pick b { margin-right: 4px; font-weight: 600; }
+.picks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(10px, 1vw, 16px); margin-top: auto; list-style: none; }
+.picks li { opacity: 0; transform: translateY(18px) scale(.7); transition: opacity .3s calc(var(--i) * 28ms), transform .55s cubic-bezier(.34, 1.5, .64, 1) calc(var(--i) * 28ms); }
+.is-in .picks li { opacity: 1; transform: none; }
+.pick { display: block; border-radius: 24%; }
+.pick-icon { display: grid; place-items: center; aspect-ratio: 1; border-radius: 24%; overflow: hidden; background: #000; color: #fff; font-size: clamp(18px, 1.6vw, 24px); font-weight: 600; line-height: 1; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.pick-icon svg { display: block; width: 100%; height: 100%; }
+.pick:focus-visible .pick-icon { transform: scale(1.1); }
+.pick-name { display: none; margin-top: 7px; font-size: 13px; font-weight: 500; line-height: 1.1; text-align: center; }
+@media (hover: hover) {
+  .pick:hover .pick-icon { transform: scale(1.12) rotate(-4deg); }
+  .tile-top:hover .tile-art { transform: translate(-6%, -6%) rotate(-7deg) scale(1.06); }
+}
+/* Fingers can't point, so there the names stand under the icons */
+@media (hover: none), (max-width: 720px) { .pick-name { display: block; } .picks { row-gap: 14px; } }
+@media (max-width: 1100px) {
+  .tile-activity, .tile-pick { grid-column: 1 / -1; }
+  .tile-projects, .tile-stars, .tile-top, .tile-made { grid-column: span 2; min-height: 230px; }
+}
+@media (max-width: 720px) {
+  .board { gap: 10px; }
+  .tile { border-radius: 22px; padding: 18px; }
+  .tile-title { margin-bottom: 14px; }
+  .tile-projects, .tile-stars { min-height: 150px; }
+  .tile-top, .tile-made { grid-column: 1 / -1; min-height: 190px; }
+  .tile-art { width: 170px; right: 3%; bottom: 4%; }
+  .months { font-size: 12px; margin-top: 8px; }
+  .picks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 14px; }
+  .pick-more { display: none; }
+}
 .oss-arrow { justify-self: end; display: grid; place-items: center; flex: none; width: 60px; height: 60px; border: 3px solid #fff; border-radius: 50%; background: #fff; color: #000; transition: background .2s, color .2s, transform .45s cubic-bezier(.34, 1.56, .64, 1); }
 .oss-arrow svg { width: 26px; height: 26px; }
 .oss-all { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 44px; padding: 22px 22px 22px 32px; border-radius: 28px; background: #000; color: #fff; font-size: clamp(28px, 3.2vw, 52px); line-height: 1; letter-spacing: -0.01em; transition: background .25s; }
@@ -451,24 +472,18 @@ body.is-loading { overflow: hidden; }
 @media (hover: hover) {
   .oss-all:hover .oss-arrow { background: #000; color: #fff; transform: rotate(45deg); }
   .oss-all:hover { background: var(--magenta); }
-  .metro-card a:hover { background: var(--pink); }
-}
-@media (min-width: 640px) {
-  /* Tablets have room for what each project does, beside its name */
-  .metro:not(.is-across) .metro-name { width: 190px; }
-  .metro:not(.is-across) .metro-does { display: block; }
 }
 @media (max-width: 1100px) {
   .oss-arrow { width: 52px; height: 52px; } .oss-arrow svg { width: 22px; height: 22px; }
 }
 @media (max-width: 720px) {
   .oss-head { margin-bottom: 10px; }
-  .metro-note { margin-bottom: 26px; font-size: 18px; }
+  .oss-note { margin-bottom: 26px; font-size: 18px; }
   .oss-arrow { width: 44px; height: 44px; } .oss-arrow svg { width: 20px; height: 20px; }
   .oss-all { margin-top: 32px; padding: 14px 14px 14px 22px; border-radius: 22px; font-size: clamp(19px, 5.6vw, 24px); }
   .oss-all:focus-visible { border-radius: 22px; }
 }
-.motion-paused :is(.metro-sign, .metro-dot, .metro-name, .metro-does, .metro-card, .oss-arrow) { transition: none; }
+.motion-paused :is(.board *, .oss-arrow) { transition: none; }
 /* Big scrolling social links: one huge line of words; hovering a word turns it pink and pauses the strip,
    and keyboard focus pauses it too (script.js brings the focused word on screen) */
 .big-links .marquee-set { --speed: 36s; align-items: center; }
@@ -766,7 +781,7 @@ textarea.chat-field { max-height: 160px; resize: none; }
 @media (prefers-reduced-motion: reduce) {
   .marquee-set, .talk-ring, .say-hi-ring, .eq i, .bubble { animation: none !important; }
   .shelf-info > *, .shelf-filter button { transition: none; }
-  .metro-sign, .metro-dot, .metro-name, .metro-does, .metro-card, .oss-arrow { transition: none; }
+  .board *, .oss-arrow { transition: none; }
   .navbar, .poster svg { transition: none; }
   .intro { display: none; }
   /* Without the scroll, the social links wrap onto lines so none are cut off */
