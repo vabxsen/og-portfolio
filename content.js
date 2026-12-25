@@ -1,23 +1,9 @@
 // All site content lives here. To use your own photos, drop them in ./assets
 // and point the paths below at them (e.g. image: "assets/scoop.png").
 const SITE = {
-  // The About section's dot-matrix portrait, drawn from the brightness map in about-map.js
+  // The About section's dot-matrix portrait. Its dots are in about-map.js, made from the photo with tools/portrait.py
   // (the photo itself is never published). Delete about-map.js's script tag to hide it.
-  // columns: dots across (more = finer detail). zoom/focus: crop in around a point (0..1 of the photo).
-  // gamma: below 1 brightens mid-tones, above 1 darkens them. sharpen: edge crispness (0 = off, ~1 = strong).
-  // dot: biggest dot radius as a share of a cell (0.5 touches its neighbours).
-  // eye: where the scroll zoom heads, as a share of the portrait's width and height ([0, 0] is its top-left).
-  // It dives into the brightest dot near that point (this one is just outside the left eye).
-  // The map is 96 px wide, so columns above about 96 / zoom add dots but no extra detail.
-  about: {
-    columns: 76,
-    zoom: 1.25,
-    focus: [0.48, 0.42],
-    gamma: 0.82,
-    sharpen: 1.3,
-    dot: 0.42,
-    eye: [0.31, 0.465],
-  },
+  about: {},
 
   // Big stat circles in the "Always building" marquee. Each number is counted from the lists below,
   // so it stays right as projects are added: count "projects", "tools", or a project cat ("web", "mobile", "ai"…).

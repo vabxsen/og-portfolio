@@ -129,16 +129,17 @@
 
     <!-- About / "Since" -->
     <section class="panel thinking" id="about">
-      <!-- Into the eye: the dot portrait (drawn from the brightness map in about-map.js) holds still on screen while
-           you scroll through this scene. Its card grows into a big black screen, then the view zooms into one bright
-           dot beside an eye until that dot fills it white, and the line below appears (setupDotPortrait in script.js).
+      <!-- Through the eye: the dot portrait (its dots are in about-map.js) holds still on screen while you scroll
+           through this scene. The face slowly appears and grows, comes apart, and you fly through its dots to the last
+           one, a pink one. It fills the screen, then shrinks into the full stop of the line below (setupDotPortrait in
+           script.js).
            With reduced motion it's just the portrait with the line under it. -->
       <div class="eye-scene" data-eye-scene>
         <div class="eye-stage">
           <div class="dots-wrap" data-dots-wrap>
             <canvas data-dots role="img" aria-label="Dot-matrix portrait of Vaibhav Sen"></canvas>
           </div>
-          <h2 class="eye-line" data-eye-line>I’m a developer with a <span class="serif">designer’s eye.</span></h2>
+          <h2 class="eye-line" data-eye-line>I’m a developer with a <span class="serif">designer’s eye<span class="eye-stop">.</span></span></h2>
         </div>
       </div>
       <div class="since">

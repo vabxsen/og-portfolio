@@ -2355,287 +2355,301 @@
     }, BLINK_MS);
   }
 
-  /* ---------- Dot-matrix portrait (About): "Into the eye" ---------- */
+  /* ---------- Dot-matrix portrait (About): "Through the eye" ---------- */
   const DOT_PUSH_RADIUS = 90; // px around the cursor that dots react to
   const DOT_PUSH = 16; // max px a dot is pushed outward
-  const DOT_INTRO_MS = 1400;
-  const DOT_MAX = 0.44; // biggest dot radius, as a share of a cell (0.5 would touch its neighbours)
-  // The scroll through the About scene, from 0 (stage just pinned) to 1 (about to let go), is shared out like this:
-  // Before that, as the scene scrolls up into view, the stage fades in from nothing, its black background and the
-  // portrait together, so the white turns black as the face appears: fully see-through while the scene's top is this
-  // share of the screen's height below the top, solid once the stage pins
-  const EYE_FADE_IN = 0.7;
-  const EYE_GROW = 0.22; // 0 → this: the tilted portrait card grows into a full black screen and straightens
-  const EYE_ZOOM = [0.16, 0.8]; // the dive into one dot, until it covers the screen white
-  const EYE_LINE = [0.78, 0.9]; // the line fades in over the white; the rest of the scroll holds it
-  const EYE_TILT = -3; // degrees the card leans at rest
-  const EYE_RADIUS = 32; // the card's corner radius
-  const EYE_PULL = 0.03; // picking the dot to dive into: how much each cell away from SITE.about.eye counts against its size
+  // Lengths are counted in dots of the portrait. The [from, to] pairs are parts of the scroll through the scene, from
+  // 0 (the stage just pinned) to 1 (about to let go)
+  const EYE = {
+    appear: [-0.4, 0.3], // the face slowly comes out of the black. In screens of scroll: 0 is when the stage pins
+    grow: [-0.3, 0.66], // it grows from `small` to its full size. In screens too
+    small: 0.3,
+    burst: [0.24, 0.45], // it comes apart, into the distance
+    fly: [0.28, 0.63], // you fly through its dots, into the eye, until the last dot fills the screen
+    last: [0.4, 0.65], // the last dot, a pink one, shows up in this part of the flight
+    land: [0.66, 0.88], // the pink shrinks into the line's full stop
+    lens: 124, // how far away the face is
+    deep: 198, // how far the dots scatter. The last one waits at the end
+    trail: 10, // how long a tail they fly with
+    dot: 1.1, // the last one's radius
+    view: [106, 134], // how much of the portrait fits in the stage, across and down
+    middle: [65.6, 66], // the spot of the portrait that's in the middle
+    maxPixels: 6e6,
+  };
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
   const smoothstep = (v) => v * v * (3 - 2 * v);
 
-  // Unsharp mask on the brightness grid: pushes each cell away from the average of its 3×3 neighbourhood, so
-  // edges (eyes, nose, jaw, hairline) read more clearly in dots. `amount` 0 leaves it as is
-  function sharpen(lum, cols, rows, amount) {
-    if (!amount) return lum;
-    return lum.map((v, i) => {
-      const x = i % cols, y = Math.floor(i / cols);
-      let sum = 0, n = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-          sum += lum[ny * cols + nx];
-          n += 1;
-        }
-      }
-      return Math.min(1, Math.max(0, v + amount * (v - sum / n)));
-    });
-  }
-
-  /**
-   * Brightness grid (0..1) for the portrait map, cropped to cover a cols×rows grid.
-   * `zoom` > 1 crops in around `focus` (0..1 of the map).
-   */
-  function sampleBrightness(source, cols, rows, zoom = 1, focus = [0.5, 0.5]) {
-    const c = document.createElement("canvas");
-    c.width = cols;
-    c.height = rows;
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    const scale = Math.max(cols / source.width, rows / source.height) * zoom;
-    const w = source.width * scale;
-    const h = source.height * scale;
-    // Place the focus point at the grid centre, without exposing empty edges
-    const x = Math.min(0, Math.max(cols - w, cols / 2 - focus[0] * w));
-    const y = Math.min(0, Math.max(rows - h, rows / 2 - focus[1] * h));
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source, x, y, w, h);
-    const data = ctx.getImageData(0, 0, cols, rows).data;
-    const lum = [];
-    for (let i = 0; i < data.length; i += 4) lum.push((0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255);
-    // Auto-levels: stretch the 3rd–98th percentile to 0..1 so the face pops
-    const sorted = [...lum].sort((a, b) => a - b);
-    const lo = sorted[Math.floor(sorted.length * 0.03)];
-    const hi = sorted[Math.floor(sorted.length * 0.98)] || 1;
-    return lum.map((v) => Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1))));
-  }
+  // One dot, drawn as a round head with a tail to where it was a moment ago
+  const EYE_DOT_VERTEX = `
+    precision highp float;
+    attribute vec2 aCorner;
+    attribute vec3 aDot; // place and radius
+    attribute vec2 aOwn; // how far back it scatters, how late it appears
+    uniform vec2 uSize, uMiddle;
+    uniform vec4 uCamera; // place, how deep in, and how deep in a moment ago
+    uniform vec4 uCursor; // place, reach, strength
+    uniform vec3 uScene; // lens, how scattered, how much has appeared
+    uniform vec2 uPixel; // size of a screen pixel, and how far the cursor pushes
+    varying vec2 vAt;
+    varying vec4 vShape;
+    vec3 seen(float camera) {
+      float away = aOwn.x * uScene.y - camera;
+      if (away < 0.7) return vec3(0.0, 0.0, -1.0);
+      float k = uScene.x / away;
+      return vec3(uMiddle + (aDot.xy - uCamera.xy) * k, aDot.z * (1.0 - uScene.y * 0.4) * k);
+    }
+    void main() {
+      vec3 head = seen(uCamera.z);
+      vec3 tail = seen(uCamera.w);
+      float light = smoothstep(0.0, 1.0, uScene.z * 1.3 - aOwn.y);
+      head.z *= 0.5 + 0.5 * light;
+      vec2 from = head.xy - uCursor.xy;
+      float far = length(from);
+      float push = uCursor.w * pow(max(0.0, 1.0 - far / uCursor.z), 2.0);
+      vec2 moved = from / max(far, 1.0) * push * uPixel.y;
+      head.xy += moved;
+      head.z *= 1.0 + push * 0.6;
+      vec2 way = head.xy - tail.xy - moved;
+      float len = tail.z < 0.0 ? 0.0 : length(way);
+      if (len < head.z * 0.7) { len = 0.0; way = vec2(1.0, 0.0); } else way /= len;
+      float side = head.z + uPixel.x;
+      vAt = vec2(mix(-max(len + uPixel.x, side), side, aCorner.x), (aCorner.y * 2.0 - 1.0) * side);
+      vShape = vec4(len, head.z, uPixel.x, min(1.0, head.z / uPixel.x * 1.6) * light);
+      vec2 at = (head.xy + way * vAt.x + vec2(-way.y, way.x) * vAt.y) / uSize * 2.0 - 1.0;
+      gl_Position = head.z < uPixel.x * 0.12 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(at.x, -at.y, 0.0, 1.0);
+    }`;
+  const EYE_DOT_FRAGMENT = `
+    precision highp float;
+    varying vec2 vAt;
+    varying vec4 vShape;
+    void main() {
+      float t = vShape.x > 0.0 ? clamp(-vAt.x / vShape.x, 0.0, 1.0) : 0.0;
+      float off = length(vAt + vec2(t * vShape.x, 0.0)) - vShape.y * (1.0 - t);
+      gl_FragColor = vec4(clamp(0.5 - off / vShape.z, 0.0, 1.0) * vShape.w);
+    }`;
+  // The pink dot
+  const EYE_PINK_VERTEX = `
+    attribute vec2 aCorner;
+    void main() { gl_Position = vec4(aCorner * 2.0 - 1.0, 0.0, 1.0); }`;
+  const EYE_PINK_FRAGMENT = `
+    precision highp float;
+    uniform vec3 uDisc; // place (from the bottom left), radius
+    uniform vec3 uColor;
+    void main() {
+      gl_FragColor = vec4(uColor, 1.0) * clamp(0.5 + uDisc.z - length(gl_FragCoord.xy - uDisc.xy), 0.0, 1.0);
+    }`;
 
   function setupDotPortrait() {
     const scene = document.querySelector("[data-eye-scene]");
-    const wrap = document.querySelector("[data-dots-wrap]");
+    const stage = scene.querySelector(".eye-stage");
+    const wrap = scene.querySelector("[data-dots-wrap]");
     const canvas = wrap.querySelector("[data-dots]");
-    const line = document.querySelector("[data-eye-line]");
+    const line = scene.querySelector("[data-eye-line]");
+    const stop = line.querySelector(".eye-stop");
     const map = SITE.about && SITE.about.map;
-    // No portrait map: just the line. The zoom is motion you scroll through, so visitors who asked for less motion
-    // get the portrait holding still with the line under it
     if (!map) { wrap.remove(); scene.classList.add("is-still"); return; }
-    if (reduceMotion) scene.classList.add("is-still");
-    start(mapToCanvas(map));
 
-    // Turns the published brightness map (not the photo itself) into a canvas the sampler can read
-    function mapToCanvas({ width, height, gray }) {
-      const bytes = Uint8Array.from(atob(gray), (ch) => ch.charCodeAt(0));
-      const pixels = new ImageData(width, height);
-      bytes.forEach((v, i) => pixels.data.set([v, v, v, 255], i * 4));
-      const c = document.createElement("canvas");
-      c.width = width;
-      c.height = height;
-      c.getContext("2d").putImageData(pixels, 0, 0);
-      return c;
-    }
+    const [midX, midY] = EYE.middle;
+    const dots = [];
+    Uint8Array.from(atob(map.dots), (ch) => ch.charCodeAt(0)).forEach((size, i) => {
+      if (size) dots.push({ x: (i % map.width) + 0.5 - midX, y: Math.floor(i / map.width) + 0.5 - midY, r: size / 510 });
+    });
+    const eye = { x: map.eye[0] - midX, y: map.eye[1] - midY };
+    const pixels = (w, h) => Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(EYE.maxPixels / (w * h)));
 
-    function start(source) {
-      const ctx = canvas.getContext("2d");
-      const still = scene.classList.contains("is-still");
-      const stage = scene.querySelector(".eye-stage");
-      if (!still) line.style.opacity = 0; // the first draw places it
-      // The portrait is sampled once, at the card's 4:5 shape. Dots are kept in cell units from the portrait's
-      // centre, so draw() can scale them to whatever size the card is, or dive into one of them
-      const cols = SITE.about.columns || 52;
-      const rows = Math.round(cols * 5 / 4);
-      const lum = sharpen(sampleBrightness(source, cols, rows, SITE.about.zoom || 1, SITE.about.focus || [0.5, 0.5]), cols, rows, SITE.about.sharpen ?? 0.6);
-      const dots = [];
-      lum.forEach((v, i) => {
-        // gamma < 1 lifts mid-tones so eyes, beard and hair edges keep some dots. The biggest dot is a bit under
-        // half a cell, so even the brightest neighbours keep a gap instead of merging into a white blob
-        const r = Math.pow(v, SITE.about.gamma || 0.8) * (SITE.about.dot || DOT_MAX);
-        if (r < 0.06) return; // skip near-black cells: keeps the background clean
-        const col = i % cols, row = Math.floor(i / cols);
-        dots.push({ x: col + 0.5 - cols / 2, y: row + 0.5 - rows / 2, r, ox: 0, oy: 0, s: 1, row: row / rows });
-      });
-      // The dot the zoom dives into: a big (bright) one close to SITE.about.eye. Of equally bright ones, the closest
-      const eye = SITE.about.eye || [0.31, 0.465];
-      const ex = (eye[0] - 0.5) * cols, ey = (eye[1] - 0.5) * rows;
-      const score = (d) => d.r - Math.hypot(d.x - ex, d.y - ey) * EYE_PULL;
-      const target = dots.reduce((best, d) => (score(d) > score(best) ? d : best));
-
-      let size = { w: 0, h: 0 };
-      let stickTop = 0;
-      let grow = 1; // on a big screen
-      let navGap = 0; // the navbar floats over the top of the stage: the portrait centres in the space below it
-      let progress = 0; // how far through the scene the scroll is, 0..1
-      let pointer = null;
-      let introStart = 0;
-      let frame = 0;
-
-      const resize = () => {
-        const box = wrap.getBoundingClientRect();
-        // Laid out at zero size (e.g. loaded in a hidden frame): there's nothing to draw on yet, and throwing here
-        // would stop the rest of the page's setup, intro included. A later resize sizes it.
-        if (!box.width || !box.height) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.round(box.width * dpr);
-        canvas.height = Math.round(box.height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        size = { w: box.width, h: box.height };
-        stickTop = parseFloat(getComputedStyle(stage).top) || 0;
-        grow = grown();
-        navGap = still ? 0 : parseFloat(getComputedStyle(stage).getPropertyValue("--nav")) * 16 * grow || 0; // it's in rem
-      };
-
-      // 0 while the stage is just pinned, 1 as it's about to scroll away. On the way in it also fades the stage in
-      // (scrolling back up fades it out again); after the scene it stays solid
-      const measure = () => {
-        if (still) return 0;
-        const box = scene.getBoundingClientRect();
-        wrap.style.opacity = clamp01(1 - (box.top - stickTop) / (innerHeight * EYE_FADE_IN)).toFixed(3);
-        return clamp01((stickTop - box.top) / (box.height - stage.offsetHeight || 1));
-      };
-
-      const draw = (now) => {
-        frame = 0;
-        const { w: W, h: H } = size;
-        if (!W || !dots.length) return;
-        ctx.clearRect(0, 0, W, H);
-        const intro = reduceMotion ? 1 : clamp01((now - introStart) / DOT_INTRO_MS);
-        let moving = intro < 1;
-
-        // The line fades in (and rises a little) over the white at the end
-        if (!still) {
-          const shown = smoothstep(clamp01((progress - EYE_LINE[0]) / (EYE_LINE[1] - EYE_LINE[0])));
-          line.style.opacity = shown;
-          line.style.transform = `translateY(calc(-50% + ${((1 - shown) * 32).toFixed(1)}px))`;
-        }
-        const zoomed = still ? 0 : clamp01((progress - EYE_ZOOM[0]) / (EYE_ZOOM[1] - EYE_ZOOM[0]));
-        // The dot has swallowed the screen: plain white, which runs on into the white panel below
-        if (zoomed >= 1) {
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, W, H);
-          return;
-        }
-
-        // The stage's black background (it fades in with the whole canvas, as the scene scrolls into view)
-        if (!still) {
-          ctx.fillStyle = "#000";
-          ctx.fillRect(0, 0, W, H);
-        }
-
-        // The card grows from a tilted 4:5 card, centred below the navbar, into the whole stage (edge by edge, as
-        // its middle sits lower than the stage's). Reduced motion: the canvas is the card (CSS)
-        const opened = still ? 1 : smoothstep(clamp01(progress / EYE_GROW));
-        const cx = W / 2, cy = (H + navGap) / 2;
-        const restW = Math.min(420 * grow, W * 0.8, (H - navGap) * 0.78 * cols / rows);
-        const restH = restW * rows / cols;
-        const left = lerp(-restW / 2, -cx, opened), right = lerp(restW / 2, W - cx, opened);
-        const top = lerp(-restH / 2, -cy, opened), bottom = lerp(restH / 2, H - cy, opened);
-        const tilt = (still ? 0 : lerp(EYE_TILT, 0, opened)) * Math.PI / 180;
-        // Cell size: the portrait fills the card at rest, and fits in the stage below the navbar
-        const fullCell = Math.min(W / cols, (H - navGap) / rows);
-        const cell = lerp(restW / cols, fullCell, opened);
-        // The dive is exponential, so each bit of scroll magnifies by the same amount, and stops once the target
-        // dot is wide enough to cover the stage's farthest corner. The target slides to the middle on the way in
-        const reach = Math.hypot(cx, cy);
-        const zoom = Math.pow(Math.max(1, (reach * 1.08) / (target.r * fullCell)), smoothstep(zoomed));
-        const centre = 1 - smoothstep(clamp01(zoomed * 1.5));
-        const ox = target.x * cell * centre, oy = target.y * cell * centre;
-        const scale = cell * zoom;
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(tilt);
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(left, top, right - left, bottom - top, still ? 0 : lerp(EYE_RADIUS * grow, 0, opened));
-        else ctx.rect(left, top, right - left, bottom - top);
-        ctx.fillStyle = "#000";
-        ctx.fill();
-        ctx.clip();
-
-        // The cursor's swell, in the card's own (tilted) frame. It lets go as the dive starts
-        const push = 1 - clamp01(zoomed * 4);
-        let px = 0, py = 0;
-        if (pointer && push > 0) {
-          const dx = pointer.x - cx, dy = pointer.y - cy, cos = Math.cos(-tilt), sin = Math.sin(-tilt);
-          px = dx * cos - dy * sin;
-          py = dx * sin + dy * cos;
-        }
-
+    // The flight is motion you scroll through, so visitors who asked for less motion (and browsers without WebGL) get
+    // the portrait holding still, with the line under it
+    const gl = reduceMotion ? null : canvas.getContext("webgl", { antialias: false, failIfMajorPerformanceCaveat: true });
+    if (!gl) {
+      scene.classList.add("is-still");
+      const draw = () => {
+        const w = wrap.clientWidth, h = wrap.clientHeight;
+        if (!w || !h) return;
+        const scale = pixels(w, h);
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        const ctx = canvas.getContext("2d");
+        const cell = Math.min(canvas.width / EYE.view[0], canvas.height / EYE.view[1]);
         ctx.fillStyle = "#fff";
         ctx.beginPath();
-        for (const d of dots) {
-          const x = ox + (d.x - target.x) * scale;
-          const y = oy + (d.y - target.y) * scale;
-          let tx = 0, ty = 0, ts = 1;
-          if (pointer && push > 0) {
-            const dx = x - px, dy = y - py;
-            const dist = Math.hypot(dx, dy);
-            if (dist < DOT_PUSH_RADIUS * grow) {
-              const f = Math.pow(1 - dist / (DOT_PUSH_RADIUS * grow), 2) * push;
-              tx = (dx / (dist || 1)) * f * DOT_PUSH * grow;
-              ty = (dy / (dist || 1)) * f * DOT_PUSH * grow;
-              ts = 1 + f * 0.6;
-            }
-          }
-          d.ox += (tx - d.ox) * 0.18;
-          d.oy += (ty - d.oy) * 0.18;
-          d.s += (ts - d.s) * 0.18;
-          if (Math.abs(tx - d.ox) > 0.1 || Math.abs(ty - d.oy) > 0.1 || Math.abs(ts - d.s) > 0.01) moving = true;
-          else { d.ox = tx; d.oy = ty; d.s = ts; } // snap the last sub-pixel so the loop can stop
-          // Intro: dots ripple in from the top
-          const shown = clamp01(intro * 1.6 - d.row * 0.6);
-          const r = d.r * scale * d.s * (1 - Math.pow(1 - shown, 3));
-          if (r <= 0.2) continue;
-          const cx = x + d.ox, cy = y + d.oy;
-          if (Math.hypot(cx, cy) - r > reach) continue; // off the stage: most of them, deep in the dive
-          ctx.moveTo(cx + r, cy);
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        }
+        dots.forEach((d) => {
+          const x = canvas.width / 2 + d.x * cell, y = canvas.height / 2 + d.y * cell;
+          ctx.moveTo(x + d.r * cell, y);
+          ctx.arc(x, y, d.r * cell, 0, Math.PI * 2);
+        });
         ctx.fill();
-        ctx.restore();
-        if (moving || pointer) kick();
       };
-      const kick = () => { if (!frame) frame = requestAnimationFrame(draw); };
+      draw();
+      window.addEventListener("resize", draw);
+      return;
+    }
 
-      resize();
-      progress = measure();
-      // Start the ripple-in the first time the portrait scrolls into view
-      new IntersectionObserver(([entry], obs) => {
-        if (!entry.isIntersecting) return;
-        introStart = performance.now();
-        kick();
-        obs.disconnect();
-      }, { threshold: 0.25 }).observe(wrap);
+    const pink = getComputedStyle(stop).color.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255);
+    const corners = [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]];
+    const data = new Float32Array(dots.flatMap((d) => {
+      const back = Math.random() ** 1.4 * EYE.deep;
+      const late = Math.random() * 0.3;
+      return corners.flatMap((corner) => [...corner, d.x, d.y, d.r, back, late]);
+    }));
+    let face, disc;
+    const build = () => {
+      const program = (vertex, fragment) => {
+        const p = gl.createProgram();
+        [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].forEach(([type, source]) => {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          gl.attachShader(p, shader);
+        });
+        gl.bindAttribLocation(p, 0, "aCorner");
+        gl.linkProgram(p);
+        const at = {};
+        for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) {
+          const { name } = gl.getActiveUniform(p, i);
+          at[name] = gl.getUniformLocation(p, name);
+        }
+        return { p, at };
+      };
+      face = program(EYE_DOT_VERTEX, EYE_DOT_FRAGMENT);
+      disc = program(EYE_PINK_VERTEX, EYE_PINK_FRAGMENT);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      [["aCorner", 2, 0], ["aDot", 3, 2], ["aOwn", 2, 5]].forEach(([name, size, offset]) => {
+        const at = gl.getAttribLocation(face.p, name);
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 28, offset * 4);
+      });
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
 
-      // Scrolling drives the grow and the dive. Off screen the progress sits at 0 or 1, so nothing redraws
-      if (!still) {
-        window.addEventListener("scroll", () => {
-          const next = measure(); // also sets the stage's fade-in
-          if (next !== progress) { progress = next; kick(); }
-        }, { passive: true });
+    let size = { w: 0, h: 0, scale: 1 };
+    let grow = 1; // on a big screen
+    let navGap = 0; // the navbar floats over the top of the stage: the portrait centres in the space below it
+    let end = { x: 0, y: 0, r: 1 }; // the line's full stop
+    let progress = 0; // how far through the scene the scroll is, 0..1
+    let shown = 0; // how much of the face has appeared, 0..1
+    let closer = 0; // how far it has grown, 0..1
+    let ready = true;
+    let frame = 0;
+    const cursor = { x: 0, y: 0, k: 0, on: false };
+
+    const resize = () => {
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      // Laid out at zero size (e.g. loaded in a hidden frame): there's nothing to draw on yet, and throwing here would
+      // stop the rest of the page's setup, intro included. A later resize sizes it.
+      if (!w || !h) return;
+      const scale = pixels(w, h);
+      size = { w, h, scale };
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      grow = grown();
+      navGap = parseFloat(getComputedStyle(stage).getPropertyValue("--nav")) * 16 * grow || 0; // it's in rem
+      // Where the font draws the line's full stop
+      const home = stage.getBoundingClientRect();
+      const box = stop.getBoundingClientRect();
+      const cs = getComputedStyle(stop);
+      const pen = document.createElement("canvas").getContext("2d");
+      pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const m = pen.measureText(".");
+      end = {
+        x: box.left - home.left + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2,
+        y: box.top - home.top + Math.round(m.fontBoundingBoxAscent ?? box.height * 0.75) - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
+        r: (m.actualBoundingBoxRight + m.actualBoundingBoxLeft + m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 4,
+      };
+    };
+
+    // `progress` is 0 while the stage is just pinned, 1 as it's about to scroll away
+    const measure = () => {
+      const box = scene.getBoundingClientRect();
+      const before = progress + shown + closer;
+      progress = clamp01(-box.top / (box.height - stage.offsetHeight || 1));
+      const screens = -box.top / innerHeight;
+      shown = clamp01((screens - EYE.appear[0]) / (EYE.appear[1] - EYE.appear[0]));
+      closer = clamp01((screens - EYE.grow[0]) / (EYE.grow[1] - EYE.grow[0]));
+      return before !== progress + shown + closer;
+    };
+
+    const part = ([from, to]) => clamp01((progress - from) / (to - from));
+    const draw = () => {
+      frame = 0;
+      const { w: W, h: H, scale } = size;
+      if (!W || !ready) return;
+      const land = part(EYE.land);
+      const landed = land >= 1;
+      stage.classList.toggle("is-out", land > 0);
+      line.style.opacity = land > 0 ? 1 : 0;
+      stop.style.opacity = landed ? 1 : 0;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, land > 0 ? 0 : 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (landed) return;
+
+      const cx = W / 2, cy = (H + navGap) / 2;
+      const reach = Math.hypot(cx, cy) * 1.05;
+      const pinkDot = (x, y, r) => {
+        gl.useProgram(disc.p);
+        gl.uniform3f(disc.at.uDisc, x * scale, canvas.height - y * scale, r * scale);
+        gl.uniform3fv(disc.at.uColor, pink);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      };
+      // The pink has filled the screen: it shrinks into the full stop, each bit of scroll by the same share
+      if (land > 0) {
+        const t = smoothstep(land), way = smoothstep(clamp01((land - 0.1) / 0.9));
+        pinkDot(cx + (end.x - cx) * way, cy + (end.y - cy) * way, reach * (end.r / reach) ** t);
+        return;
       }
 
-      canvas.addEventListener("pointermove", (e) => {
-        const r = canvas.getBoundingClientRect();
-        pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
-        kick();
-      });
-      canvas.addEventListener("pointerleave", () => { pointer = null; kick(); });
+      const cell = Math.min(W / EYE.view[0], (H - navGap) / EYE.view[1]);
+      const lens = EYE.lens * cell;
+      const burst = smoothstep(part(EYE.burst));
+      const fly = part(EYE.fly);
+      const toEye = smoothstep(clamp01(burst * 1.25));
+      const faceSize = EYE.small ** (1 - smoothstep(closer)); // it comes closer by the same share with each bit of scroll
+      const deep = -EYE.lens / faceSize + (EYE.deep + EYE.lens) * (0.7 * fly + 0.3 * (1 - (1 - fly) ** 1.6));
+      const camera = [eye.x * toEye, eye.y * toEye, deep, deep - (fly ? EYE.trail * Math.sin(Math.PI * Math.min(1, fly * 1.15)) : 0)];
+      const strength = 1 - clamp01(burst * 6); // the cursor lets go as the face comes apart
+      cursor.k += ((cursor.on ? strength : 0) - cursor.k) * 0.18;
+      const settled = Math.abs((cursor.on ? strength : 0) - cursor.k) < 0.01;
+      gl.useProgram(face.p);
+      gl.uniform2f(face.at.uSize, W, H);
+      gl.uniform2f(face.at.uMiddle, cx, cy);
+      gl.uniform4f(face.at.uCamera, ...camera);
+      gl.uniform4f(face.at.uCursor, cursor.x, cursor.y, DOT_PUSH_RADIUS * grow, cursor.k);
+      gl.uniform3f(face.at.uScene, lens, burst, shown);
+      gl.uniform2f(face.at.uPixel, 1 / scale, DOT_PUSH * grow);
+      gl.drawArrays(gl.TRIANGLES, 0, dots.length * 6);
 
-      let resizeTimer = 0;
-      window.addEventListener("resize", () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => { resize(); progress = measure(); introStart = performance.now() - DOT_INTRO_MS; kick(); }, 150);
-      });
-    }
+      // The last dot waits at the far end, where the eye was, and fills the screen
+      const k = lens / Math.max(EYE.deep - deep, 0.01);
+      const r = Math.min(reach * 2, EYE.dot * k * smoothstep(clamp01((fly - EYE.last[0]) / (EYE.last[1] - EYE.last[0]))));
+      if (r > 0.1) pinkDot(cx + (eye.x - camera[0]) * k, cy + (eye.y - camera[1]) * k, r);
+      if (!settled) kick();
+    };
+    const kick = () => { if (!frame) frame = requestAnimationFrame(draw); };
+
+    build();
+    resize();
+    measure();
+    draw();
+    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); ready = false; });
+    canvas.addEventListener("webglcontextrestored", () => { build(); ready = true; kick(); });
+    // Off screen the numbers sit at 0 or 1, so nothing redraws
+    window.addEventListener("scroll", () => { if (measure()) kick(); }, { passive: true });
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      const r = canvas.getBoundingClientRect();
+      Object.assign(cursor, { x: e.clientX - r.left, y: e.clientY - r.top, on: true });
+      kick();
+    });
+    canvas.addEventListener("pointerleave", () => { cursor.on = false; kick(); });
+    const again = () => { resize(); measure(); draw(); };
+    document.fonts.ready.then(again);
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(again, 150);
+    });
   }
 
   /* ---------- "Always building" ring shake ---------- */

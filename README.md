@@ -15,7 +15,7 @@ Everything you'd change lives in **`content.js`**:
 | --- | --- |
 | Projects: name, tagline, stack, links, card visual (`cover`), pop-up screenshots (`gallery`), `summary` and `features` | `projects` |
 | The hero's five posters: which projects, left to right (each needs its logo artwork in `POSTER_ART` in `script.js`) | `posters` |
-| Dot-matrix portrait beside the About text (dot count, crop, brightness). The dots come from `about-map.js`, a small brightness map made from the photo, so the photo itself is never published. To change the photo, ask for a new map. | `about` |
+| Dot-matrix portrait in the About section. Only its dots are published, never the photo. To change the photo, or the dot count, crop and brightness, run `tools/portrait.py` | `about-map.js` |
 | Stat circles under "Always building" | `stats` |
 | Tools strip, What I Build keys (their pictures come from `tools/keys.html`), big scrolling social links | `tools`, `services`, `bigLinks` |
 | Journey timeline, oldest first (add `when: "2022"` to a stage to show a year), and the black card that ends it | `journey`, `journeyEnd` |
