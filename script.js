@@ -1423,7 +1423,7 @@
   // The heading, retyped a letter at a time. Screen readers always get the original
   function setupTyping(label) {
     const original = label.textContent;
-    const shown = el("span", "typed", original);
+    const shown = el("span", "typed is-whole", original);
     shown.setAttribute("aria-hidden", "true");
     label.replaceChildren(el("span", "sr-only", original), shown);
     let text = original;
@@ -1435,6 +1435,7 @@
       const typing = goal.startsWith(text);
       text = typing ? goal.slice(0, text.length + 1) : text.slice(0, -1);
       shown.textContent = text;
+      shown.classList.toggle("is-whole", text === goal);
       timer = setTimeout(step, typing ? TYPE_MS : ERASE_MS);
     }
     return {
@@ -1448,6 +1449,7 @@
         timer = 0;
         text = goal = original;
         shown.textContent = original;
+        shown.classList.add("is-whole");
         label.classList.remove("is-typing");
       },
     };
@@ -1669,7 +1671,7 @@
           ctx.shadowColor = "transparent";
           if (a.kind === "tile") {
             ctx.fillStyle = "#000";
-            ctx.font = `800 0.33px "Inter Tight", sans-serif`;
+            ctx.font = `700 0.33px "Fredoka", sans-serif`;
             a.name.split(" ").slice(0, 2).forEach((word, line) => ctx.fillText(word, 0.13, 0.42 + line * 0.32, w - 0.26));
             return;
           }
