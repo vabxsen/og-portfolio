@@ -76,7 +76,7 @@ img { display: block; }
 .intro { position: fixed; inset: 0; z-index: 1000; background: #000; }
 /* Difference blending keeps the white dots visible on anything: white on the black, black on the white page */
 .intro-dots { position: fixed; inset: 0; z-index: 1001; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: difference; }
-.hero-pieces { position: absolute; left: 0; z-index: 1002; pointer-events: none; }
+.hero-pieces { position: absolute; left: 0; z-index: 1000; pointer-events: none; }
 body.is-loading { overflow: hidden; }
 
 /* ============ Navbar ============ */
@@ -186,6 +186,8 @@ body.is-loading { overflow: hidden; }
 .poster:focus-visible { border-radius: 0; }
 /* The hover move is on the drawing, not the button, so it never fights the intro's animation of the button */
 .poster svg { display: block; width: 100%; height: auto; box-shadow: 0 .0625rem .125rem rgba(0, 0, 0, .2), 0 calc(18 * var(--u)) calc(34 * var(--u)) calc(-12 * var(--u)) rgba(0, 0, 0, .33); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
+/* As the intro's pieces close up, only the shadow behind them shows */
+.is-shadow .poster svg > * { visibility: hidden; }
 .poster:hover svg, .poster:focus-visible svg { transform: translateY(-.625rem) rotate(-1deg); }
 /* Words inside a drawing are in the drawing's own units, so px: it grows as a whole */
 .poster-name { font-size: 66px; } .poster-tagline { font-size: 27px; }

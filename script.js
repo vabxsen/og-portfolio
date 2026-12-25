@@ -3630,11 +3630,12 @@
   const INTRO_WAIT_MS = 1200; // longest we wait for the fonts and the pieces before starting anyway
   const INTRO_LIFT_AT_S = 1.1; // when the black starts to lift off the page, taking the name up with it
   const INTRO_LIFT_S = 0.65;
+  const INTRO_GROW_S = 1.15; // how long the dots take to swell into the letters
   const TAU = Math.PI * 2;
   const lerp = (a, b, t) => a + (b - a) * t;
 
   /**
-   * Dot positions that spell the name, in its element's own px (0,0 = its top-left corner).
+   * Dot positions that spell the name, in its element's own px (0,0 = its top-left corner), and a picture of its letters.
    * Each letter is drawn where the browser placed it, so kerning, letter-spacing and line breaks match.
    */
   function sampleNameDots(textEl, scale) {
@@ -3646,26 +3647,31 @@
     const c = document.createElement("canvas");
     c.width = Math.ceil(box.width * scale) + pad * 2;
     c.height = Math.ceil(box.height * scale) + pad * 2;
+    // The letters sit on the same fraction of a pixel as on the page, so the picture can take their place unnoticed
+    const left = pad + ((box.left * scale) % 1);
+    const top = pad + ((box.top * scale) % 1);
     const ctx = c.getContext("2d", { willReadFrequently: true });
     ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${size}px ${cs.fontFamily}`;
     const m = ctx.measureText(node.data);
-    const ascent = m.fontBoundingBoxAscent ?? size * 0.8;
+    const ascent = Math.round((m.fontBoundingBoxAscent ?? size * 0.8) / scale);
     const range = document.createRange();
     for (let i = 0; i < node.length; i++) {
       range.setStart(node, i);
       range.setEnd(node, i + 1);
       const r = range.getBoundingClientRect(); // its top is the font's ascent above the baseline, whatever the line height
-      ctx.fillText(node.data[i], pad + (r.left - box.left) * scale, pad + (r.top - box.top) * scale + ascent);
+      const baseline = Math.round(r.top + ascent) - box.top; // browsers put a line of text on a whole px
+      ctx.fillText(node.data[i], left + (r.left - box.left) * scale, top + baseline * scale);
     }
     const step = Math.max(3, (size * 0.72) / INTRO_ROWS); // a capital is ~0.72em tall
     const alpha = ctx.getImageData(0, 0, c.width, c.height).data;
     const points = [];
     for (let y = step / 2; y < c.height; y += step) {
       for (let x = step / 2; x < c.width; x += step) {
-        if (alpha[(Math.floor(y) * c.width + Math.floor(x)) * 4 + 3] > 128) points.push({ x: (x - pad) / scale, y: (y - pad) / scale });
+        if (alpha[(Math.floor(y) * c.width + Math.floor(x)) * 4 + 3] > 128) points.push({ x: (x - left) / scale, y: (y - top) / scale });
       }
     }
-    return { points, width: box.width, height: box.height, radius: (step * 0.42) / scale };
+    const letters = { picture: c, x: -left / scale, y: -top / scale, width: c.width / scale, height: c.height / scale };
+    return { points, letters, width: box.width, step: step / scale, radius: (step * 0.42) / scale };
   }
 
   /** Gives each dot a far-off start, a curved path in, and a delay so the letters fill in left to right. */
@@ -3685,7 +3691,7 @@
   /**
    * Draws the swarm on `canvas` and returns the timeline, so a tap can speed it up.
    * @param {() => void} lifted runs once the black is gone
-   * @param {() => void} done runs once the real name has taken over from the dots
+   * @param {() => void} done runs once the dots have become the letters. The canvas then still shows them, in front of the pieces
    */
   function playIntro(canvas, curtain, name, lifted, done) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -3695,15 +3701,43 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#fff"; // black once it is over the white page (see .intro-dots in style.css)
     const box = name.getBoundingClientRect();
-    const { points, width, radius } = sampleNameDots(name, dpr);
+    const { points, letters, width, step, radius } = sampleNameDots(name, dpr);
     // How far the middle of the letters is from the middle of the screen, where the dots first spell the name
     const middle = (key) => (Math.min(...points.map((p) => p[key])) + Math.max(...points.map((p) => p[key]))) / 2;
     const dx = innerWidth / 2 - box.left - middle("x");
     const dy = innerHeight / 2 - box.top - middle("y");
     const dots = scatterDots(points, width, (p) => ({ x: box.left + p.x + dx, y: box.top + p.y + dy }));
-    const state = { form: 0, shine: -0.3, up: 0 };
+    const state = { form: 0, shine: -0.3, up: 0, grow: 0 };
+    dots.forEach((d) => { d.late = (d.u.x / width) * 0.55 + Math.random() * 0.08; }); // they swell left to right
+
+    // Every dot swells, a little too far and back, but only inside the letters, until they have melted together
+    const drawGrowing = () => {
+      if (canvas.style.mixBlendMode !== "normal") {
+        canvas.style.mixBlendMode = "normal"; // from here on there is only white behind them, and then the coloured pieces
+        ctx.fillStyle = getComputedStyle(name).color;
+      }
+      ctx.globalCompositeOperation = "source-over";
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      const circles = (size) => {
+        ctx.beginPath();
+        for (const d of dots) {
+          const r = size(Math.min(1, Math.max(0, (state.grow - d.late) / 0.37)));
+          if (r <= 0.05) continue;
+          ctx.moveTo(box.left + d.u.x + r, box.top + d.u.y);
+          ctx.arc(box.left + d.u.x, box.top + d.u.y, r, 0, TAU);
+        }
+        ctx.fill();
+      };
+      if (state.grow < 1) circles((t) => (t ? lerp(radius, step * 1.3, 1 + 3.2 * (t - 1) ** 3 + 2.2 * (t - 1) ** 2) : 0));
+      else ctx.fillRect(box.left + letters.x, box.top + letters.y, letters.width, letters.height);
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(letters.picture, box.left + letters.x, box.top + letters.y, letters.width, letters.height);
+      ctx.globalCompositeOperation = "source-over";
+      if (state.grow < 1) circles((t) => radius * (1 - Math.min(1, t * 1.6))); // the small dots themselves, which reach just outside the letters
+    };
 
     const draw = () => {
+      if (state.grow) { drawGrowing(); return; }
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.beginPath();
       for (const d of dots) {
@@ -3722,16 +3756,15 @@
     const role = document.querySelector(".hero-role"); // the name passes over it on the way up, so it waits
     gsap.set(role, { opacity: 0 });
 
-    // Swarm in → shimmer → the black wipes away upwards while the name rises → solid name fades in
+    // Swarm in → shimmer → the black wipes away upwards while the name rises → the dots swell into the letters
     return gsap.timeline({ onUpdate: draw, onComplete: done })
       .to(state, { form: 1, duration: 0.95, ease: "none" })
       .to(state, { shine: 1.3, duration: 0.4, ease: "power1.inOut" }, "-=0.15")
       .fromTo(curtain, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", duration: INTRO_LIFT_S, ease: "power2.inOut" }, INTRO_LIFT_AT_S)
       .to(state, { up: 1, duration: INTRO_LIFT_S, ease: "power2.inOut" }, INTRO_LIFT_AT_S)
       .call(lifted, null, INTRO_LIFT_AT_S + INTRO_LIFT_S)
-      .to(name, { opacity: 1, duration: 0.2 }, INTRO_LIFT_AT_S + INTRO_LIFT_S)
-      .to(role, { opacity: 1, duration: 0.2, clearProps: "opacity" }, "<")
-      .to(canvas, { opacity: 0, duration: 0.2 }, "<");
+      .to(state, { grow: 1, duration: INTRO_GROW_S, ease: "none" }, INTRO_LIFT_AT_S + INTRO_LIFT_S)
+      .to(role, { opacity: 1, duration: 0.2, clearProps: "opacity" }, "<");
   }
 
   function runIntro() {
@@ -3754,6 +3787,11 @@
       if (tl) tl.timeScale(4);
       heroBuild.hurry();
     };
+    // The dots are drawn for this window size. If it changes, the real name takes over at once
+    const resized = () => {
+      canvas.style.display = "none";
+      gsap.set(name, { opacity: 1 });
+    };
     let left = 2;
     const landed = () => { // called by the name and by the posters, whichever order they finish in
       left -= 1;
@@ -3766,11 +3804,13 @@
       if (lenis) lenis.start();
       window.removeEventListener("pointerdown", skip);
       window.removeEventListener("keydown", skip);
+      window.removeEventListener("resize", resized);
       waveName(); // shows that the name can move
       heroIsBuilt();
     };
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
+    window.addEventListener("resize", resized);
 
     // The dots copy the name's letters, so wait (briefly) for its font, and for the pieces the posters are built from
     const cs = getComputedStyle(name);
@@ -3784,46 +3824,75 @@
       });
   }
 
-  /* ---------- Hero build: once the black has lifted, small pieces circle in the air and lock together into the posters ---------- */
+  /* ---------- Hero build: once the black has lifted, broken pieces of the posters rush in from all around, hang in the air, then snap together ---------- */
   const PIECES = {
-    seconds: 1.3,
-    columns: 11, // each poster is cut into this many columns and rows of squares, and each square into two triangles
-    rows: 15,
-    phoneColumns: 9,
-    phoneRows: 13,
+    seconds: 2.2,
+    perPoster: 27, // how many pieces each poster breaks into
+    perPosterPhone: 24,
+    thick: 8, // like everything measured in px here, this is for a poster PIECES.posterWidth wide and grows with it
+    posterWidth: 288,
+    hang: [0.56, 0.24, 0.17], // of the whole time: when the first piece lets go, how long until the last one does, how long each takes to snap home
+    shadowLayers: 14, // drawn on top of each other, slightly apart, they make one soft shadow
     maxPixels: 8e6, // of the canvas they're drawn on
     slowFrameMs: 40, // if frames take longer than this, the posters just fade in instead
   };
 
-  // Each piece knows its place on its poster (a corner aP, its middle aC), its bit of the picture (aUV), and four random
-  // numbers (aR) for its path; the last says when it flies in. uT runs from 0 (nothing) to 1 (posters whole)
+  // Each corner knows its place (aP), which way its side faces (aN), the middle of its poster and when that poster is whole (aB),
+  // its bit of the picture (aUV), the middle of its piece (aC), how far it is from the piece's rim (aRim), and four numbers for
+  // its piece's path (aR): the direction it comes from, two random ones, and its turn to snap home.
+  // uT runs from 0 (nothing) to 1 (posters whole). uShadow is xy: which way this layer is shifted, z: how dark, w: 1 while drawing shadows
   const PIECES_VERTEX = `
-    attribute vec2 aP, aUV, aC; attribute vec4 aR;
-    uniform vec2 uSize; uniform vec4 uCloud; uniform float uT;
-    varying vec2 vUV; varying float vLight, vFlash;
+    #define HANG_GO ${PIECES.hang[0].toFixed(3)}
+    #define HANG_LAST ${PIECES.hang[1].toFixed(3)}
+    #define HANG_SNAP ${PIECES.hang[2].toFixed(3)}
+    attribute vec3 aP, aN, aB; attribute vec2 aUV, aC; attribute float aRim; attribute vec4 aR;
+    uniform vec2 uSize, uMid; uniform float uT, uK; uniform vec4 uShadow;
+    varying vec2 vUV; varying float vLight, vShine, vGlow, vRim, vShade;
     vec3 turn(vec3 p, vec3 axis, float a) { float c = cos(a), s = sin(a); return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1. - c); }
     void main() {
-      float p = clamp((uT - .2 - aR.w * .4) / .4, 0., 1.);
-      float home = 1. - pow(1. - pow(p, 1.8), 2.2);
-      float away = 1. - home;
-      float a = aR.x * 6.283 + uT * 2. + away * 1.2;
-      float r = uCloud.z * (.45 + .55 * aR.y);
-      vec3 cloud = vec3(uCloud.x + cos(a) * r, uCloud.y + (aR.z - .5) * uCloud.w + sin(a) * uCloud.w * .12, sin(a) * r * .6);
-      vec3 axis = normalize(aR.xyz - .5 + .001);
-      float spin = away * (3. + aR.z * 5. + uT * 2.);
-      float grow = smoothstep(0., .16, uT - aR.y * .08);
-      vec3 q = mix(cloud, vec3(aC, 0.), home) + turn(vec3(aP - aC, 0.), axis, spin) * mix(grow, 1., home);
-      vec3 facing = turn(vec3(0., 0., 1.), axis, spin);
-      q.xy = uCloud.xy + (q.xy - uCloud.xy) / (1. - q.z / 1500.);
-      vLight = mix(.55 + .6 * abs(facing.z + .25 * facing.y), 1., smoothstep(.8, 1., home));
-      vFlash = .6 * exp(-pow((p - .84) / .05, 2.));
-      vUV = aUV;
-      gl_Position = vec4(q.x / uSize.x * 2. - 1., 1. - q.y / uSize.y * 2., -q.z / 3000., 1.);
+      float a = aR.x * 6.2832;
+      vec2 way = vec2(cos(a), sin(a));
+      vec3 far = vec3(uMid + way * uSize * vec2(.86, 1.2), mix(-300., 950., aR.y) * uK);
+      vec3 hang = vec3(uMid + (aC - uMid) * vec2(1.06, 1.1) + way * uSize * vec2(.13, .24), mix(-160., 560., aR.y) * uK);
+      hang.xy += (way * uT * -26. + vec2(0., sin(uT * 5. + a) * 7.)) * uK; // adrift while it hangs
+      float come = 1. - pow(1. - clamp((uT - aR.z * .06) / .34, 0., 1.), 3.);
+      float go = clamp((uT - HANG_GO - aR.w * HANG_LAST) / HANG_SNAP, 0., 1.);
+      float home = go * go * go;
+      vec3 axis = normalize(vec3(aR.y - .5, aR.z - .5, fract(aR.x * 7.) - .5) + .002);
+      float spin = (1. - come) * 5. + (1. - home) * (.25 + aR.z * .6 + uT * .6);
+      vec3 n = turn(aN, axis, spin);
+      vec3 q = mix(mix(far, hang, come), vec3(aC, 0.), home) + turn(vec3(aP.xy - aC, aP.z), axis, spin);
+      vec3 poster = vec3(aB.xy, 0.);
+      q = poster + (q - poster) * (1. + .03 * exp(-pow((uT - aB.z) / .022, 2.)) * step(uT, .999)); // a small kick as the poster closes
+
+      float high = max(q.z, 0.);
+      vShade = mix(-1., uShadow.z * (1. - home) * smoothstep(-60., 30., q.z / uK) * (1. - .55 * smoothstep(0., 700., q.z / uK)), uShadow.w); // below 0: not a shadow
+      q.xy += uShadow.w * (vec2(.1, .2) * high + uShadow.xy * (4. * uK + high * .055));
+      q.z = mix(q.z, min(q.z, 0.), uShadow.w);
+
+      float flat_ = smoothstep(.93, 1., home);
+      vLight = mix(clamp(.62 + .4 * dot(n, vec3(-.381, -.521, .762)) / .76, .58, 1.22), 1., flat_);
+      vShine = pow(max(dot(n, vec3(-.188, -.282, .941)), 0.), 46.) * .42 * (1. - flat_) * smoothstep(0., .4, spin);
+      vGlow = smoothstep(.86, 1., go) * (1. - smoothstep(0., .1, uT - HANG_GO - aR.w * HANG_LAST - HANG_SNAP)); // the crack lights up, then heals
+      vUV = aUV; vRim = aRim;
+      q.xy = uMid + (q.xy - uMid) / (1. - q.z / (1500. * uK));
+      gl_Position = vec4(q.x / uSize.x * 2. - 1., 1. - q.y / uSize.y * 2., -q.z / (3000. * uK), 1.);
     }`;
+  // A side of a piece has aRim 2: it is pale, like the edge of thick card
   const PIECES_FRAGMENT = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
     precision mediump float;
-    uniform sampler2D uArt; varying vec2 vUV; varying float vLight, vFlash;
-    void main() { gl_FragColor = vec4(mix(texture2D(uArt, vUV).rgb * vLight, vec3(1.), vFlash), 1.); }`;
+    #endif
+    uniform sampler2D uArt; varying vec2 vUV; varying float vLight, vShine, vGlow, vRim, vShade;
+    void main() {
+      if (vShade > -.5) { gl_FragColor = vec4(0., 0., 0., vShade * smoothstep(0., .8, vRim)); return; }
+      vec3 c = texture2D(uArt, vUV).rgb;
+      if (vRim > 1.5) c = mix(c, vec3(1.), .72);
+      float crack = vRim > 1.5 ? 0. : 1. - smoothstep(0., .16, vRim);
+      gl_FragColor = vec4(mix(c * vLight + vShine, vec3(1.), vGlow * (.04 + .9 * crack)), 1.);
+    }`;
 
   /** The posters drawn side by side on one canvas. An SVG used as a picture can't see the page's fonts, so the words are drawn on after. */
   async function drawPosterSheet(svgs, width, height) {
@@ -3860,26 +3929,82 @@
     return sheet;
   }
 
-  /** Cuts the posters (boxes in the hero's px) into triangles that share their corners, so they close up without gaps. */
-  function cutPosters(boxes, total, cols, rows) {
-    const data = [];
-    const nudge = (i, n) => (i + (i > 0 && i < n ? (Math.random() - 0.5) * 0.75 : 0)) / n;
-    boxes.forEach((box) => {
-      const corners = range((rows + 1) * (cols + 1)).map((n) => [nudge(n % (cols + 1), cols), nudge(Math.floor(n / (cols + 1)), rows)]);
-      for (let n = 0; n < rows * cols; n++) {
-        const first = n + Math.floor(n / cols);
-        const [a, b, c, d] = [first, first + 1, first + cols + 1, first + cols + 2].map((k) => corners[k]);
-        (Math.random() < 0.5 ? [[a, b, c], [b, d, c]] : [[a, b, d], [a, d, c]]).forEach((piece) => {
-          const x = (piece[0][0] + piece[1][0] + piece[2][0]) / 3;
-          const y = (piece[0][1] + piece[1][1] + piece[2][1]) / 3;
-          // Posters fill in left to right, each from the bottom up
-          const turn = (box.order / Math.max(1, boxes.length - 1)) * 0.5 + (1 - y) * 0.28 + Math.random() * 0.22;
-          const luck = [Math.random(), Math.random(), Math.random(), turn];
-          piece.forEach(([u, v]) => data.push(box.x + u * box.w, box.y + v * box.h, (box.index + u) / total, v, box.x + x * box.w, box.y + y * box.h, ...luck));
+  /** Breaks a poster like glass that was hit once: small splinters round the hit, larger plates further out. */
+  function crackPoster(w, h, count) {
+    const reach = Math.hypot(w, h);
+    const hit = [w * lerp(0.32, 0.68, Math.random()), h * lerp(0.3, 0.62, Math.random())];
+    const hearts = [];
+    for (let tries = 0; hearts.length < count && tries < 4000; tries++) {
+      const a = Math.random() * TAU;
+      const r = Math.random() ** 0.8 * reach * 0.72;
+      const x = hit[0] + Math.cos(a) * r;
+      const y = hit[1] + Math.sin(a) * r;
+      const inside = x > w * 0.02 && y > h * 0.015 && x < w * 0.98 && y < h * 0.985;
+      if (inside && !hearts.some((q) => Math.hypot(q[0] - x, q[1] - y) < w * 0.07 + r * 0.09)) hearts.push([x, y]);
+    }
+    // A piece is everything nearer to its own heart than to any other: start from the whole poster and cut it down, heart by heart
+    return hearts.map((p) => {
+      let shape = [[0, 0], [w, 0], [w, h], [0, h]];
+      hearts.forEach((q) => {
+        if (q === p) return;
+        const beyond = (v) => v[0] * (q[0] - p[0]) + v[1] * (q[1] - p[1]) - (q[0] ** 2 + q[1] ** 2 - p[0] ** 2 - p[1] ** 2) / 2;
+        const kept = [];
+        shape.forEach((v, k) => {
+          const next = shape[(k + 1) % shape.length];
+          const a = beyond(v);
+          const b = beyond(next);
+          if (a <= 0) kept.push(v);
+          if (a * b < 0) kept.push([lerp(v[0], next[0], a / (a - b)), lerp(v[1], next[1], a / (a - b))]);
         });
-      }
+        shape = kept;
+      });
+      return { shape, far: Math.hypot(p[0] - hit[0], p[1] - hit[1]) / reach };
+    }).filter((piece) => piece.shape.length > 2);
+  }
+
+  /** The posters (boxes in the hero's px) as thick pieces: 18 numbers a corner. The first `fronts` corners are the pieces' faces, all a shadow needs. */
+  function cutPosters(boxes, total, count, thick) {
+    const pieces = boxes.flatMap((box) => crackPoster(box.w, box.h, count).map((piece) => ({ ...piece, box })));
+    const from = pieces.map((_, k) => (k + Math.random()) / pieces.length); // evenly from every direction...
+    gsap.utils.shuffle(from); // ...in no order
+    // The posters close left to right, each from its hit outwards
+    const lastTurn = boxes.map(() => 0);
+    pieces.forEach((piece) => {
+      piece.turn = Math.min(1, (piece.box.order / Math.max(1, boxes.length - 1)) * 0.55 + piece.far * 0.35 + Math.random() * 0.2);
+      lastTurn[piece.box.order] = Math.max(lastTurn[piece.box.order], piece.turn);
     });
-    return new Float32Array(data);
+    const faces = [];
+    const rest = [];
+    pieces.forEach(({ shape, box, turn }, n) => {
+      let area = 0;
+      const mid = [0, 0];
+      shape.forEach((v, k) => {
+        const next = shape[(k + 1) % shape.length];
+        const part = v[0] * next[1] - next[0] * v[1];
+        area += part;
+        mid[0] += (v[0] + next[0]) * part;
+        mid[1] += (v[1] + next[1]) * part;
+      });
+      mid[0] /= 3 * area;
+      mid[1] /= 3 * area;
+      const whole = PIECES.hang[0] + turn * PIECES.hang[1] + PIECES.hang[2]; // when it's home
+      const close = whole + (lastTurn[box.order] - turn) * PIECES.hang[1]; // when its poster is
+      const luck = [from[n], Math.random(), Math.random(), turn];
+      const add = (list, v, z, normal, rim, look = v) => list.push(
+        box.x + v[0], box.y + v[1], z, ...normal, box.x + box.w / 2, box.y + box.h / 2, close,
+        (box.index + gsap.utils.clamp(0.003, 0.997, look[0] / box.w)) / total, gsap.utils.clamp(0.002, 0.998, look[1] / box.h),
+        box.x + mid[0], box.y + mid[1], rim, ...luck);
+      const plain = [box.w * 0.03, box.h * 0.02]; // the back is the poster's own colour
+      shape.forEach((v, k) => {
+        const next = shape[(k + 1) % shape.length];
+        const length = Math.hypot(next[0] - v[0], next[1] - v[1]) || 1;
+        const out = [(next[1] - v[1]) / length, (v[0] - next[0]) / length, 0];
+        [[mid, 1], [v, 0], [next, 0]].forEach(([corner, rim]) => add(faces, corner, 0, [0, 0, 1], rim));
+        [mid, next, v].forEach((corner) => add(rest, corner, -thick, [0, 0, -1], 1, plain));
+        [[v, 0], [v, -thick], [next, -thick], [v, 0], [next, -thick], [next, 0]].forEach(([corner, z]) => add(rest, corner, z, out, 2));
+      });
+    });
+    return { data: new Float32Array(faces.concat(rest)), fronts: faces.length / 18, corners: (faces.length + rest.length) / 18 };
   }
 
   /** Gets the pieces ready behind the curtain. Resolves to null where they can't be drawn. */
@@ -3905,7 +4030,8 @@
     canvas.height = Math.round(height * scale);
     const sheetScale = Math.min(scale, gl.getParameter(gl.MAX_TEXTURE_SIZE) / (boxes[0].w * svgs.length + svgs.length));
     const sheet = await drawPosterSheet(svgs, Math.round(boxes[0].w * sheetScale), Math.round(boxes[0].h * sheetScale));
-    const data = cutPosters(boxes, svgs.length, phone ? PIECES.phoneColumns : PIECES.columns, phone ? PIECES.phoneRows : PIECES.rows);
+    const k = boxes[0].w / PIECES.posterWidth;
+    const { data, fronts, corners } = cutPosters(boxes, svgs.length, phone ? PIECES.perPosterPhone : PIECES.perPoster, PIECES.thick * k);
 
     const program = gl.createProgram();
     [[gl.VERTEX_SHADER, PIECES_VERTEX], [gl.FRAGMENT_SHADER, PIECES_FRAGMENT]].forEach(([type, source]) => {
@@ -3919,29 +4045,44 @@
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    [["aP", 2, 0], ["aUV", 2, 2], ["aC", 2, 4], ["aR", 4, 6]].forEach(([name, size, offset]) => {
+    [["aP", 3, 0], ["aN", 3, 3], ["aB", 3, 6], ["aUV", 2, 9], ["aC", 2, 11], ["aRim", 1, 13], ["aR", 4, 14]].forEach(([name, size, offset]) => {
       const at = gl.getAttribLocation(program, name);
       gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 40, offset * 4);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 72, offset * 4);
     });
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
     [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]
       .forEach(([key, value]) => gl.texParameteri(gl.TEXTURE_2D, key, value));
-    gl.enable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    // They circle in front of where the posters will hang: middle x and y, reach across, reach up and down
+    // They hang round a point a little above the middle of the posters
     const top = Math.min(...boxes.map((b) => b.y));
     const bottom = Math.max(...boxes.map((b) => b.y + b.h));
-    gl.uniform2f(gl.getUniformLocation(program, "uSize"), width, height);
-    gl.uniform4f(gl.getUniformLocation(program, "uCloud"), width / 2, (top + bottom) / 2, width * 0.5, (bottom - top) * 0.85);
-    const time = gl.getUniformLocation(program, "uT");
+    const uniform = (name) => gl.getUniformLocation(program, name);
+    gl.uniform2f(uniform("uSize"), width, height);
+    gl.uniform2f(uniform("uMid"), width / 2, (top + bottom) / 2 - height * 0.09);
+    gl.uniform1f(uniform("uK"), k);
+    const time = uniform("uT");
+    const shadow = uniform("uShadow");
+    const layers = range(PIECES.shadowLayers).map((i) => [i * 2.4, Math.sqrt((i + 0.5) / PIECES.shadowLayers)]);
     const draw = (t) => {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(time, t);
-      gl.drawArrays(gl.TRIANGLES, 0, data.length / 10);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      layers.forEach(([a, r]) => {
+        gl.uniform4f(shadow, Math.cos(a) * r, Math.sin(a) * r, 0.31 / PIECES.shadowLayers, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, fronts);
+      });
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.uniform4f(shadow, 0, 0, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, corners);
     };
-    draw(0); // the first draw is the slow one, so it happens behind the curtain
+    // The first draws are the slow ones, so they happen behind the curtain
+    draw(0.4);
+    draw(0);
     return {
       canvas,
       draw,
@@ -3994,17 +4135,22 @@
         if (frames !== 16 || performance.now() - since < PIECES.slowFrameMs * 12) return;
         tl.kill();
         pieces.canvas.remove();
+        list.classList.remove("is-shadow");
         fadeIn();
       };
       tl = gsap.timeline({ onComplete: done })
         .to(state, { t: 1, duration: PIECES.seconds, ease: "none", onUpdate: step })
-        .set(list, { opacity: 1 })
-        .to(pieces.canvas, { opacity: 0, duration: 0.2, ease: "none" })
+        // The posters' own shadows come first, under the last pieces, then the posters
+        .call(() => list.classList.add("is-shadow"), null, PIECES.seconds - 0.3)
+        .to(list, { opacity: 1, duration: 0.3, ease: "none" }, PIECES.seconds - 0.3)
+        .call(() => list.classList.remove("is-shadow"), null, PIECES.seconds)
+        .to(pieces.canvas, { opacity: 0, duration: 0.2, ease: "none" }, PIECES.seconds + 0.02)
         .timeScale(speed);
     }
 
     function clear() {
       if (pieces) pieces.remove();
+      list.classList.remove("is-shadow");
       gsap.set(list, { clearProps: "opacity,transform" });
     }
     return { ready, play, clear, hurry: () => { speed = 4; if (tl) tl.timeScale(speed); } };
