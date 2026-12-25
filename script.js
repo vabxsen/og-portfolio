@@ -3186,68 +3186,283 @@
     });
   }
 
-  /* ---------- Open source index: a preview card trails the pointer ---------- */
-  // With a mouse, hovering a repo row shows its screenshot (data-preview) or its name in big type (data-preview-text)
-  // on a tilted card in the row's colour that follows the pointer, flipping to the pointer's left near the right edge.
-  // Tabbing to a row parks the card just past its name. Touch screens skip it: there's no pointer to follow.
-  // With motion paused or reduced, the card moves without easing
-  function setupOssPreview() {
-    const box = document.querySelector(".oss");
-    const preview = document.querySelector("[data-oss-preview]");
-    if (!box || !preview || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    const card = preview.firstElementChild;
-    const list = box.querySelector(".oss-list");
-    const rows = [...list.querySelectorAll(".oss-row")];
-    // Each row's picture is made once, so moving between rows never waits on an image
-    const faces = new Map(rows.map((row) => {
-      if (!row.dataset.preview) return [row, el("span", "oss-preview-text", row.dataset.previewText || "")];
-      const img = new Image();
-      img.src = row.dataset.preview;
-      img.alt = "";
-      img.decoding = "async";
-      return [row, img];
+  /* ---------- Open source: a metro map of the projects ---------- */
+  // Each line is a kind of app, each stop a project (SITE.metro). A stop with `also` sits on two lines: the second
+  // bends over to meet the first. Wide screens run left to right; under METRO.across px it becomes a list running down.
+  // The lines draw themselves as the map scrolls into view, and each stop pops in as they reach it
+  const METRO = { across: 960, design: 1136, side: 26, bend: 26, top: 48, bottom: 26, step: 44, lanes: [12, 40, 68] };
+
+  /** A path through `points` with rounded corners */
+  function roundedPath(points, radius) {
+    const near = (from, to) => {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const k = length ? Math.min(radius, length / 2) / length : 0;
+      return `${(from[0] + (to[0] - from[0]) * k).toFixed(1)} ${(from[1] + (to[1] - from[1]) * k).toFixed(1)}`;
+    };
+    const middle = points.slice(1, -1).map((p, i) => `L${near(p, points[i])}Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${near(p, points[i + 2])}`);
+    return `M${points[0].join(" ")}${middle.join("")}L${points[points.length - 1].join(" ")}`;
+  }
+
+  function renderMetro() {
+    const box = document.querySelector("[data-metro]");
+    if (!box || !SITE.metro) return;
+    const NS = "http://www.w3.org/2000/svg";
+    const art = document.createElementNS(NS, "svg");
+    art.setAttribute("aria-hidden", "true");
+    const list = el("ol", "metro-stops");
+    const lines = SITE.metro.map((line) => {
+      const path = art.appendChild(document.createElementNS(NS, "path"));
+      path.setAttribute("stroke", line.color);
+      const sign = el("span", `metro-sign${line.dark ? " is-dark" : ""}`, line.line);
+      sign.style.setProperty("--c", line.color);
+      return { ...line, path, sign };
+    });
+    const lineOf = (name) => lines.find((line) => line.line === name);
+    const stops = lines.flatMap((line) => line.stops.map((stop) => {
+      const project = SITE.projects.find((p) => p.name === stop.project);
+      const link = el("a", "metro-stop");
+      link.href = project.source;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.style.setProperty("--c", line.color);
+      link.setAttribute("aria-label", `${stop.project}, ${line.line}${stop.also ? ` and ${stop.also}` : ""}: ${stop.does}. Open the code`);
+      const dot = el("span", "metro-dot");
+      link.append(dot, el("span", "metro-name", stop.project), el("span", "metro-does", stop.does));
+      const item = el("li");
+      item.append(link);
+      list.append(item);
+      return { ...stop, line, other: stop.also ? lineOf(stop.also) : null, link, dot };
     }));
-    const smooth = hasGsap && !reduceMotion;
-    const toX = smooth ? gsap.quickTo(preview, "x", { duration: 0.45, ease: "power3" }) : null;
-    const toY = smooth ? gsap.quickTo(preview, "y", { duration: 0.45, ease: "power3" }) : null;
-    let current = null;
-    // jump: place the card straight there (when it first appears), instead of easing over from its last spot
-    const moveTo = (clientX, clientY, jump) => {
-      const r = box.getBoundingClientRect();
-      const x = clientX - r.left, y = clientY - r.top;
-      preview.classList.toggle("is-flip", x > box.clientWidth - 380);
-      if (!smooth) { preview.style.transform = `translate(${x}px, ${y}px)`; return; }
-      if (jump || motionPaused) { toX(x, x); toY(y, y); } else { toX(x); toY(y); }
-    };
-    const show = (row) => {
-      if (row === current) return;
-      current = row;
-      preview.dataset.kind = row.dataset.previewKind || "text";
-      preview.style.setProperty("--c", row.style.getPropertyValue("--c"));
-      card.style.setProperty("--tilt", `${rows.indexOf(row) % 2 ? 5 : -5}deg`);
-      card.replaceChildren(faces.get(row));
-      preview.classList.add("is-on");
-    };
-    const hide = () => { current = null; preview.classList.remove("is-on"); };
-    list.addEventListener("pointermove", (e) => {
-      const row = e.target.closest(".oss-row");
-      if (!row) return;
-      const appearing = !current;
-      show(row);
-      moveTo(e.clientX, e.clientY, appearing);
+    const time = el("div", "metro-time");
+    time.setAttribute("aria-hidden", "true");
+    time.append(el("span", "", "Oldest"), el("i"), el("span", "", "Newest"));
+    const card = el("div", "metro-card");
+    const cardName = el("b"), cardText = el("p"), cardLink = el("a", "", "Open the code ↗");
+    cardLink.target = "_blank";
+    cardLink.rel = "noopener";
+    cardLink.tabIndex = -1; // the stop itself is the link for the keyboard
+    card.setAttribute("aria-hidden", "true");
+    card.append(cardName, cardText, cardLink);
+    box.append(art, ...lines.map((line) => line.sign), list, time, card);
+
+    let across = true, width = 0, height = 0, k = 1;
+
+    // Left to right: a stop's place along the map comes from `at`, its height from its line
+    function layAcross() {
+      k = Math.min(1.45, Math.max(0.82, width / METRO.design));
+      const y = (line) => (METRO.top + line.row) * k;
+      const gap = METRO.side * k;
+      stops.forEach((stop) => {
+        stop.x = stop.at / 100 * width;
+        stop.y = y(stop.line);
+        stop.turn = stop.other ? Math.sign(stop.other.row - stop.line.row) : 0; // the side the second line comes from
+        stop.along = stop.x;
+        const { style } = stop.link;
+        style.left = `${stop.x}px`;
+        style.top = `${stop.y}px`;
+        stop.link.classList.toggle("is-under", stop.turn < 0);
+        stop.dot.style.setProperty("--long", stop.other ? `${gap}px` : "0px");
+        stop.dot.style.setProperty("--shift", `${stop.turn * gap / 2}px`);
+      });
+      lines.forEach((line) => {
+        const home = y(line);
+        const own = stops.filter((stop) => stop.line === line);
+        const meets = stops.filter((stop) => stop.other === line);
+        const points = [[20 * k, home]];
+        meets.forEach((stop, i) => {
+          const at = stop.y + stop.turn * gap;
+          const climb = Math.abs(at - home), flat = 18 * k;
+          points.push([stop.x - flat - climb, home], [stop.x - flat, at]);
+          if (i < meets.length - 1) points.push([stop.x + flat, at], [stop.x + flat + climb, home]);
+          else points.push([stop.x, at]);
+        });
+        if (!meets.length) points.push([own[own.length - 1].x, home]);
+        line.path.setAttribute("d", roundedPath(points, METRO.bend * k));
+        line.start = 0;
+        line.sign.style.left = "0px";
+        line.sign.style.top = `${home}px`;
+      });
+      height = (METRO.top + Math.max(...lines.map((line) => line.row)) + METRO.bottom + 34) * k;
+    }
+
+    // Downwards: every line with its own stops is a block, and a line that only meets others starts beside the first it meets
+    function layDown() {
+      k = 1;
+      let y = 18;
+      const lane = (line) => METRO.lanes[line.lane];
+      lines.filter((line) => line.stops.length).forEach((line) => {
+        const own = stops.filter((stop) => stop.line === line);
+        const guests = lines.filter((other) => !other.stops.length && own.some((stop) => stop.other === other));
+        line.start = y;
+        line.sign.style.left = `${lane(line) - 12}px`;
+        line.sign.style.top = `${y}px`;
+        guests.forEach((guest) => {
+          guest.start = y;
+          guest.signAt = lane(line) - 12 + line.sign.offsetWidth + 10;
+          guest.sign.style.left = `${guest.signAt}px`;
+          guest.sign.style.top = `${y}px`;
+        });
+        y += 50;
+        own.forEach((stop) => {
+          stop.x = lane(line);
+          stop.y = stop.along = y;
+          const { style } = stop.link;
+          style.left = "0px";
+          style.top = `${y}px`;
+          stop.link.classList.remove("is-under");
+          const far = stop.other ? lane(stop.other) - lane(line) : 0;
+          stop.dot.style.setProperty("--long", `${Math.abs(far)}px`);
+          stop.dot.style.setProperty("--shift", `${stop.x + far / 2}px`);
+          y += METRO.step;
+        });
+        y += 14;
+      });
+      lines.forEach((line) => {
+        const last = Math.max(...stops.filter((stop) => stop.line === line || stop.other === line).map((stop) => stop.y));
+        const points = [[lane(line), line.start], [lane(line), last]];
+        if (!line.stops.length) points.unshift([line.signAt + 14, line.start]);
+        line.path.setAttribute("d", roundedPath(points, 8));
+      });
+      height = y - 14 - METRO.step / 2 + 6;
+    }
+
+    // How much of the map is drawn, 0 to 1. The front moves along all the lines together
+    let shown = 0;
+    function draw() {
+      const front = shown * ((across ? width : height) + 30);
+      lines.forEach((line) => {
+        let length = 0;
+        if (shown >= 1) length = line.length;
+        else {
+          const i = line.table.findIndex(([at]) => at > front);
+          if (i < 0) length = line.length;
+          else if (i > 0) {
+            const [a, b] = [line.table[i - 1], line.table[i]];
+            length = a[1] + (b[1] - a[1]) * (front - a[0]) / (b[0] - a[0] || 1);
+          }
+        }
+        line.path.style.strokeDashoffset = String(line.length - length);
+        line.path.style.visibility = length > 0 ? "" : "hidden"; // a round cap would show as a dot
+        line.sign.classList.toggle("is-in", front > line.start);
+      });
+      stops.forEach((stop) => stop.link.classList.toggle("is-in", front >= stop.along));
+      time.style.setProperty("--drawn", String(shown));
+    }
+
+    function lay() {
+      width = box.clientWidth;
+      if (!width) return;
+      across = width >= METRO.across;
+      box.classList.toggle("is-across", across);
+      if (across) layAcross(); else layDown();
+      box.style.setProperty("--k", String(k));
+      box.style.height = `${height}px`;
+      art.setAttribute("width", String(width));
+      art.setAttribute("height", String(Math.ceil(height)));
+      lines.forEach((line) => {
+        line.length = line.path.getTotalLength();
+        line.path.style.strokeDasharray = `${line.length} ${line.length + 40}`;
+        line.table = range(81).map((i) => {
+          const point = line.path.getPointAtLength(line.length * i / 80);
+          return [across ? point.x : point.y, line.length * i / 80];
+        });
+      });
+      hide();
+      draw();
+    }
+
+    /* The card. On the wide map it sits by its stop; on phones it slides up from the bottom of the screen, so it never
+       covers the next stops. In between, each stop already says what it does, so there is none */
+    const cardless = () => !across && window.matchMedia("(min-width: 640px)").matches;
+    let current = null, leaving = 0;
+    function show(stop) {
+      clearTimeout(leaving);
+      if (current === stop || cardless()) return;
+      if (current) current.link.classList.remove("is-on");
+      const fresh = !current;
+      current = stop;
+      stop.link.classList.add("is-on");
+      cardName.textContent = stop.project;
+      cardText.textContent = stop.does;
+      cardLink.href = stop.link.href;
+      if (across) {
+        const w = card.offsetWidth, h = card.offsetHeight, reach = 22 * k, side = METRO.side * k;
+        const x = Math.min(width - w, Math.max(0, stop.x - w / 2));
+        const below = stop.y + reach + (stop.turn > 0 ? side : 0);
+        const up = stop.turn < 0 || below + h > height + 40;
+        const above = stop.y - h - (stop.turn < 0 ? reach + side : 50 * k);
+        card.classList.toggle("is-up", up);
+        card.classList.toggle("is-jump", fresh); // appears in place, then glides between stops
+        card.style.setProperty("--x", `${x.toFixed(1)}px`);
+        card.style.setProperty("--y", `${(up ? above : below).toFixed(1)}px`);
+        card.style.setProperty("--from", `${(stop.x - x).toFixed(1)}px`);
+        if (fresh) void card.offsetWidth;
+        card.classList.remove("is-jump");
+      }
+      card.classList.add("is-on");
+    }
+    function hide() {
+      clearTimeout(leaving);
+      if (current) current.link.classList.remove("is-on");
+      current = null;
+      card.classList.remove("is-on");
+    }
+    const stopAt = (target) => stops.find((stop) => stop.link === target.closest?.(".metro-stop"));
+    let finger = false;
+    box.addEventListener("pointerdown", (e) => { finger = e.pointerType !== "mouse"; });
+    box.addEventListener("pointerover", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const stop = stopAt(e.target);
+      if (stop) show(stop);
+      else if (card.contains(e.target)) clearTimeout(leaving);
+      else if (current) { clearTimeout(leaving); leaving = setTimeout(hide, 160); }
     });
-    list.addEventListener("pointerleave", hide);
-    list.addEventListener("focusin", (e) => {
-      const row = e.target.closest(".oss-row");
-      if (!row || !row.matches(":focus-visible")) return; // a mouse click focuses too; the pointer already leads then
-      const appearing = !current;
-      show(row);
-      const name = row.querySelector(".oss-name").getBoundingClientRect();
-      moveTo(name.right + 24, name.top + name.height / 2, appearing);
+    box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { clearTimeout(leaving); leaving = setTimeout(hide, 160); } });
+    // A mouse click opens the code. A tap shows the card first, whose button opens it
+    list.addEventListener("click", (e) => {
+      const stop = stopAt(e.target);
+      if (!stop || !finger || cardless()) return;
+      finger = false;
+      e.preventDefault();
+      if (current === stop) hide(); else show(stop);
     });
-    list.addEventListener("focusout", (e) => { if (!list.contains(e.relatedTarget)) hide(); });
-    // Scrolling slides the rows out from under a still pointer, so the card waits for the pointer to move again
-    window.addEventListener("scroll", () => { if (current && !list.contains(document.activeElement)) hide(); }, { passive: true });
+    document.addEventListener("pointerdown", (e) => { if (current && !stopAt(e.target) && !card.contains(e.target)) hide(); });
+    list.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) show(stopAt(e.target)); });
+    list.addEventListener("focusout", (e) => { if (!list.contains(e.relatedTarget) && !card.contains(e.relatedTarget) && !finger) hide(); });
+    box.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+    if ("IntersectionObserver" in window) new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) hide(); }).observe(box);
+
+    /* Drawing on scroll. It follows the scroll down, eased, and never undraws */
+    let goal = 0, raf = 0, last = 0;
+    const calm = () => reduceMotion || motionPaused;
+    function frame(now) {
+      raf = 0;
+      const dt = Math.min(50, now - last || 16);
+      last = now;
+      shown += (goal - shown) * (1 - Math.exp(-dt / 200));
+      if (goal - shown < 0.002) shown = goal;
+      if (calm()) shown = goal = 1;
+      draw();
+      if (shown < goal) raf = requestAnimationFrame(frame);
+      else if (shown >= 1) window.removeEventListener("scroll", follow);
+    }
+    function follow() {
+      const { top } = box.getBoundingClientRect();
+      const from = innerHeight * 0.86;
+      const until = Math.min(from - 200, innerHeight * 0.94 - height); // whole map on screen
+      goal = calm() ? 1 : Math.max(goal, Math.min(1, Math.max(0, (from - top) / (from - until))));
+      if (goal > shown && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    }
+    if (calm()) shown = goal = 1;
+    lay();
+    if (shown < 1) {
+      window.addEventListener("scroll", follow, { passive: true });
+      document.querySelector("[data-motion-toggle]")?.addEventListener("click", () => requestAnimationFrame(follow));
+      follow();
+    }
+    const again = () => { if (box.clientWidth !== width) { lay(); if (shown < 1) follow(); } };
+    if ("ResizeObserver" in window) new ResizeObserver(again).observe(box); else window.addEventListener("resize", again);
+    document.fonts.ready.then(() => { if (!across) lay(); }); // the signs' widths place their neighbours
   }
 
   /* ---------- Pause / play all motion ---------- */
@@ -3807,7 +4022,7 @@
   setupButtonReveal();
   setupBigLinks();
   setupMotionToggle();
-  setupOssPreview();
+  renderMetro();
   setupMusic();
   setupPhoneControls();
   setupEyes();

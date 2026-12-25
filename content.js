@@ -374,6 +374,41 @@ const SITE = {
   ],
   tools: ["React", "TypeScript", "JavaScript", "Tailwind CSS", "Electron", "Python", "Firebase", "Kotlin", "Android", "Jetpack Compose", "Figma", "UI/UX Design", "Git & GitHub"],
 
+  // The metro map under Open Source. Each line is a kind of app, each stop one project from the list above, oldest first.
+  // at: how far along the map a stop sits, in % (computers; phones and tablets list them downwards).
+  // also: a second line this project belongs to, which then bends over to meet it there.
+  // does: what the card says when someone points at the stop. Its button opens the project's source.
+  // lane: which upright track a line uses on phones. row: how far down the map it runs on computers.
+  metro: [
+    { line: "Web", color: "#0088cc", row: 0, lane: 0, stops: [
+      { project: "Dailynx", at: 14.4, does: "A habit tracker with streaks, sleep and an AI coach" },
+      { project: "PricePilot", at: 22.8, does: "Watches a product’s price and charts it" },
+      { project: "NexRig", at: 30.7, does: "Plans a PC build and checks that the parts fit" },
+      { project: "Slip", at: 37.2, does: "Sends files straight from one device to another" },
+      { project: "PinDrop", at: 43.8, does: "Shares a location only after someone says yes" },
+      { project: "Arsenal Atlas", at: 53, does: "A picture encyclopedia of military equipment" },
+      { project: "Folio", at: 61.2, does: "A file manager that lives in the browser" },
+    ] },
+    { line: "Android", color: "#1f9d4a", row: 147, lane: 1, stops: [
+      { project: "Scoop", at: 17.9, does: "Downloads video, audio and images to your phone" },
+      { project: "Gecko AI", at: 37.7, also: "AI", does: "Chats with AI models using your own key" },
+      { project: "Kimi", at: 56.2, does: "A joyful, private habit tracker" },
+      { project: "Budgie", at: 75.5, also: "Web", does: "Keeps track of subscriptions and renewals" },
+      { project: "MindKit", at: 84.4, also: "AI", does: "Nine AI tools that run on the phone itself" },
+      { project: "Caden", at: 91.6, does: "Opens PDFs, Office files and e-books offline" },
+      { project: "Zipp", at: 97.8, does: "Makes and scans QR codes" },
+    ] },
+    { line: "AI", color: "#d747a7", row: 265, lane: 2, stops: [] },
+    { line: "Desktop", color: "#ff8a3c", dark: true, row: 367, lane: 0, stops: [
+      { project: "QR Generator", at: 19.2, does: "A tiny Python script that makes QR codes" },
+      { project: "CoreMonitor", at: 34.2, does: "Shows every sensor in your PC, live" },
+      { project: "Legion Hub", at: 48.7, does: "Monitors and controls Lenovo Legion laptops" },
+      { project: "PS2PC", at: 61.9, does: "Turns PS5 programs into PC ones. A fork of AnyPS5" },
+      { project: "Zenode", at: 74.2, does: "Fast Markdown notes, kept as plain files" },
+      { project: "WindFox Studio", at: 89.6, does: "Sets up a new Windows PC in one go" },
+    ] },
+  ],
+
   // The big keys under "What I Build". cat: which projects a key counts and shows, and whose pictures fly out of it.
   // typed: how pressing it ends the heading, "I build …". The symbols on the keys are set in tools/keys.html
   // in assets/keys, in this order, so to add, remove or reorder keys, remake those with tools/keys.html.

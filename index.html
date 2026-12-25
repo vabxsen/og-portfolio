@@ -213,46 +213,16 @@
 
     <!-- Links -->
     <section class="panel links" id="links">
-      <!-- Open source: a big numbered index of repos. A row floods with its colour (--c) on hover or focus, and with a
-           mouse a tilted preview card (data-preview: a screenshot, or data-preview-text in big type) trails the pointer
-           (setupOssPreview in script.js). The navbar Menu already jumps to each section, so this only offers a way back up -->
+      <!-- Open source: a metro map of the projects (SITE.metro in content.js). Each line is a kind of app and each stop
+           a project; its card opens the code. renderMetro in script.js draws it and it draws itself on scroll -->
       <div class="oss">
         <div class="oss-head">
           <h2 class="label">Open Source</h2>
           <a href="#index" class="chip">Back to top <span aria-hidden="true">↑</span></a>
         </div>
-        <ol class="oss-list">
-          <li><a class="oss-row" style="--c: var(--pink)" href="https://github.com/vabxsen/Scoop" target="_blank" rel="noopener" data-preview="assets/projects/scoop-home.jpg" data-preview-kind="phone">
-            <span class="oss-num" aria-hidden="true">01</span>
-            <span class="oss-name">Scoop</span>
-            <span class="oss-desc">On-device media downloads with a native Android interface</span>
-            <span class="oss-tag">Kotlin</span>
-            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
-          </a></li>
-          <li><a class="oss-row" style="--c: var(--yellow)" href="https://github.com/vabxsen/Advanced-Python-Roadmap-by-vabxsen" target="_blank" rel="noopener" data-preview-text="Python">
-            <span class="oss-num" aria-hidden="true">02</span>
-            <span class="oss-name">Python Roadmap</span>
-            <span class="oss-desc">A shared learning path from Python fundamentals to advanced topics</span>
-            <span class="oss-tag">Python</span>
-            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
-          </a></li>
-          <li><a class="oss-row" style="--c: var(--mint)" href="https://github.com/vabxsen/Doclee-demo-web" target="_blank" rel="noopener" data-preview="assets/projects/doclee.jpg" data-preview-kind="browser">
-            <span class="oss-num" aria-hidden="true">03</span>
-            <span class="oss-name">Doclee</span>
-            <span class="oss-desc">A browser-first PDF toolkit with offline support and client-side processing</span>
-            <span class="oss-tag">React</span>
-            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
-          </a></li>
-          <li><a class="oss-row" style="--c: var(--orange)" href="https://github.com/vabxsen/Zenode" target="_blank" rel="noopener" data-preview="assets/projects/zenode.png" data-preview-kind="icon">
-            <span class="oss-num" aria-hidden="true">04</span>
-            <span class="oss-name">Zenode</span>
-            <span class="oss-desc">A local-first Markdown knowledge base for Windows</span>
-            <span class="oss-tag">Electron</span>
-            <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
-          </a></li>
-        </ol>
+        <p class="metro-note">Every stop is a project you can open. Where two lines meet, it’s both.</p>
+        <div class="metro" data-metro></div>
         <a class="oss-all" href="https://github.com/vabxsen?tab=repositories" target="_blank" rel="noopener">All repositories on GitHub <span class="oss-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
-        <div class="oss-preview" data-oss-preview aria-hidden="true"><div class="oss-preview-card"></div></div>
       </div>
       <!-- Big scrolling social links. The second set is a copy that only keeps the loop seamless -->
       <nav class="marquee big-links" aria-label="Social links">
