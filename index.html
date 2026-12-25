@@ -161,26 +161,17 @@
     <section class="panel projects" id="work">
       <div class="projects-head">
         <span class="label">Work</span>
-        <p class="right-text">Less talk. More shipped. A collection of products, experiments, and ideas brought to life.</p>
-      </div>
-      <div class="work-filter" data-work-filter hidden>
-        <span>Showing <b data-filter-label></b> projects</span>
-        <button type="button" class="chip" data-clear-filter>Show all <span aria-hidden="true">✕</span></button>
-      </div>
-      <!-- Record crate: the picked project's sleeve, its vinyl sliding out, and its details; the crate of covers sits below -->
-      <div class="crate-stage">
-        <div class="deck" data-deck aria-hidden="true">
-          <div class="vinyl"><div class="vinyl-disc"><span class="vinyl-label" data-vinyl-label></span></div></div>
-          <div class="sleeve" data-sleeve></div>
-        </div>
-        <div class="track" data-track aria-live="polite"></div>
-      </div>
-      <div class="crate-scroll" data-crate-scroll>
-        <div class="crate-box">
-          <ol class="crate" data-work aria-label="Projects"></ol>
-          <div class="crate-front" aria-hidden="true"><span>Work</span><span data-crate-count></span></div>
+        <div class="projects-side">
+          <p class="right-text">Less talk. More shipped. A collection of products, experiments, and ideas brought to life.</p>
+          <div class="shelf-filter" data-shelf-filter role="group" aria-label="Show projects for"></div>
         </div>
       </div>
+      <!-- A shelf of 3D app icons, drawn on a canvas behind these buttons (script.js, "Work"). The picked one stands up
+           to face you and its name and links are written underneath -->
+      <div class="shelf">
+        <ol class="shelf-list" data-work aria-label="Projects"></ol>
+      </div>
+      <div class="shelf-info" data-shelf-info aria-live="polite"></div>
     </section>
 
     <!-- Journey: a timeline of stickers, oldest first, ending with how I work (SITE.journey and journeyEnd) -->

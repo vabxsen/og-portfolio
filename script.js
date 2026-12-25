@@ -1,6 +1,5 @@
 /* global SITE, gsap, Lenis */
 (() => {
-  const CARD_COLORS = 6;
   const SHAKE_INTERVAL_MS = 4000;
   const NAV_OFFSET = -90;
   const MOTION_KEY = "vs-motion-paused";
@@ -347,11 +346,159 @@
     document.fonts.ready.then(again);
   }
 
-  /* ---------- Work: a crate of records (filterable by the What I Build keys) ---------- */
-  // Pick a cover from the crate and the big sleeve swaps to it: the vinyl slides back in, the art changes,
-  // and the new record slides out and spins. The sleeve and "Open project" open the project's details.
-  const SWAP_MS = 280; // how long the vinyl takes to slide back into its sleeve before the art swaps
-  let onWorkFilter = null; // set by renderWork, so a filter can move the crate off a hidden record
+  /* ---------- Work: a shelf of 3D app icons (filterable by the What I Build keys) ---------- */
+  // Every project is a chunky icon lying on the floor. Pick one and it jumps up to face you, swapping places with the last;
+  // the cursor nudges the others, and they can be dragged and thrown. Drawn live with WebGL. Without WebGL the same
+  // buttons show the icons flat.
+
+  // The icons: 100 x 100 drawings. A project that isn't listed gets its first letter on one of ICON_SPARE's colours.
+  const line = (color, width, d) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const ICON_ART = {
+    "Scoop": { bg: "#f7a98b", art: ["#ffd9c9", "#ef3b1d", "#1d1a4b", "#ffd9c9", "#ef3b1d"].map((c, i) => `<circle cx="0" cy="100" r="${86 - i * 17}" fill="${c}"/>`).join("") },
+    "Kimi": { bg: "#8f6bf2", art: `${[...Array(8).keys()].map((i) => `<circle cx="${50 + Math.cos(i * Math.PI / 4) * 22}" cy="${50 + Math.sin(i * Math.PI / 4) * 22}" r="13" fill="#ffd45e"/>`).join("")}<circle cx="50" cy="50" r="21" fill="#fff3c9"/><circle cx="43" cy="47" r="2.8" fill="#3a2470"/><circle cx="57" cy="47" r="2.8" fill="#3a2470"/>${line("#3a2470", 3, "M42.4 53.4A8 8 0 0 0 57.6 53.4")}` },
+    "Budgie": { bg: "#ffd84a", art: '<path d="M21 46A25 25 0 0 1 71 46V71A25 25 0 0 1 21 71Z" fill="#1f3d2b"/><path d="M70 40L88 49L70 56Z" fill="#ff7a2e"/><circle cx="56" cy="42" r="5" fill="#fff"/>' },
+    "Doclee": { bg: "#f4f1ea", art: `<path d="M28 18H58L74 34V82H28Z" fill="#e8452c"/><path d="M58 18L74 34H58Z" fill="#ffb8a8"/>${line("#fff", 5, "M39 48H63M39 59H63M39 70H53")}` },
+    "Zenode": { bg: "#16171c", art: line("#ff7a2e", 13, "M30 30H70L30 70H70") },
+    "Dailynx": { bg: "#b9e34b", art: line("#12210a", 13, "M24 52L43 70L77 32") },
+    "PricePilot": { bg: "#1f49ff", art: `${line("#ff4fa0", 9, "M18 86L82 64")}${line("#fff", 9, "M18 70L40 50L54 60L82 28")}<circle cx="82" cy="28" r="8" fill="#fff"/>` },
+    "PinDrop": { bg: "#5b35f5", art: '<path d="M80 20L20 46L46 54L54 80Z" fill="#fff"/>' },
+    "NexRig": { bg: "#0d4a36", art: '<path d="M26 24L74 48V66L26 42Z" fill="#9ad0a0"/><path d="M26 50L74 74V92L26 68Z" fill="#f4f0e2"/>' },
+    "Gecko AI": { bg: "#f6b3cf", letter: "g", ink: "#0a6b3d" },
+    "Native AI": { bg: "#ef3b1d", art: line("#ffe3d6", 8, "M22 43V57M36 33V67M50 24V76M64 36V64M78 42V58") },
+  };
+  const ICON_SPARE = [["#0088cc", "#fff"], ["#ffade4", "#5c0f3d"], ["#25a750", "#fff"], ["#fff570", "#000"]];
+
+  const SHELF = {
+    start: "PinDrop", // the project standing up when the page opens
+    size: 0.86, thick: 0.24, // half an icon's width and depth; the picked one grows
+    lens: { // `span`: how much of the floor fits across, `rows`: how much fits from the top of the stage to the bottom
+      wide: { from: [0, 8.6, 9.4], at: [0, 0.35, -0.35], span: 0.99, rows: 0.316, middle: 0.62 },
+      phone: { from: [0, 11.5, 8.4], at: [0, 0.4, 0.5], span: 0.585, rows: 0.66, middle: 0.47 },
+    },
+    picked: { wide: { x: 0, y: 1.72, z: 0.75, grow: 1.6 }, phone: { x: 0, y: 2, z: -2.85, grow: 1.75 }, phoneFew: { x: 0, y: 2.1, z: -1.75, grow: 2.15 } },
+    twists: [0.12, -0.1, 0.09, -0.14, -0.1, 0.13, -0.08, 0.12, 0.08, -0.12],
+    gravity: 42,
+    maxPixels: 4.6e6,
+    slowFrameMs: 26, // slower than this on average: draw fewer pixels
+  };
+  // Where the others lie on a wide screen, for each number of them
+  const SHELF_SPOTS = {
+    1: [[2.75, 0.3]],
+    2: [[-2.75, 0.3], [2.75, 0.3]],
+    3: [[-2.75, 0.3], [2.75, 0.3], [4.75, -0.35]],
+    4: [[-4.75, -0.3], [-2.7, 0.35], [2.7, 0.35], [4.75, -0.3]],
+    10: [[-4.35, -1.75], [-2.2, -1.95], [2.35, -1.95], [4.5, -1.7], [-4.7, 0.35], [-2.55, 0.3], [2.6, 0.25], [4.8, 0.45], [-3.3, -3.95], [3.3, -3.95]],
+  };
+
+  function shelfSpots(n, phone) {
+    const rows = (sizes, z, gapX, gapZ) => sizes.flatMap((count, r) => [...Array(count).keys()].map((i) => [(i - (count - 1) / 2) * gapX, z + r * gapZ]));
+    if (phone) {
+      if (n <= 4) return rows([n], 1.75, 1.94, 0);
+      const sizes = n === 10 ? [4, 3, 3] : [...Array(Math.ceil(n / 4)).keys()].map((r) => Math.min(4, n - r * 4));
+      return rows(sizes, 0.1, 2, 2);
+    }
+    if (SHELF_SPOTS[n]) return SHELF_SPOTS[n];
+    // Any other number: columns spreading out on both sides of the picked one
+    return [...Array(n).keys()].map((i) => [(i % 2 ? 1 : -1) * (2.6 + (Math.floor(i / 2) % 2) * 2.15), 0.3 - Math.floor(i / 4) * 2.15]);
+  }
+
+  const SHELF_COMMON = `
+    precision highp float;
+    #define COUNT NUM
+    uniform vec4 spot[COUNT];      // xyz: middle, w: half its width
+    uniform vec3 across[COUNT], up[COUNT], face[COUNT];
+    uniform vec3 tint[COUNT];
+    const float THICK = ${(SHELF.thick / SHELF.size).toFixed(4)};
+    const vec3 SUN = vec3(-0.4417, 0.8032, 0.4016);
+    float corner(vec2 q, float h) { q = abs(q) - h * 0.54; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - h * 0.46; }
+    float slab(vec3 p, vec4 s, vec3 x, vec3 y, vec3 z) {
+      p -= s.xyz;
+      vec2 w = vec2(corner(vec2(dot(p, x), dot(p, y)), s.w), abs(dot(p, z)) - s.w * THICK);
+      return min(max(w.x, w.y), 0.0) + length(max(w, 0.0));
+    }
+    float shade(vec3 p, float off, vec4 s, vec3 x, vec3 y, vec3 z) { // how much of the sun one icon hides from p
+      float lean = dot(SUN, z);
+      if (abs(lean) < 0.04 || s.w < 0.02) return 0.0;
+      vec3 to = s.xyz + z * off * s.w * THICK - p;
+      float t = dot(to, z) / lean;
+      if (t < 0.02) return 0.0;
+      vec3 q = SUN * t - (s.xyz - p);
+      float soft = 0.05 + 0.17 * t;
+      return 1.0 - smoothstep(-soft, soft, corner(vec2(dot(q, x), dot(q, y)), s.w));
+    }
+    vec3 tone(vec3 c) { c *= 0.8; return pow(mix(c, 1.0 - exp(-(c - 0.75) * 4.0) * 0.25, step(0.75, c)), vec3(1.0 / 2.2)); }
+    float grain(vec2 p) { return (fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }`;
+  // The floor is the section's own white; each icon only darkens the patch round it
+  const SHELF_FLOOR_VERTEX = `
+    attribute vec2 corner2;
+    uniform mat4 view;
+    uniform vec4 patch_;
+    varying vec3 at;
+    varying vec2 edge;
+    void main() { edge = corner2; at = vec3(patch_.x + corner2.x * patch_.z, 0.0, patch_.y + corner2.y * patch_.w); gl_Position = view * vec4(at, 1.0); }`;
+  const SHELF_FLOOR_FRAGMENT = `${SHELF_COMMON}
+    uniform vec4 one; uniform vec3 oneX, oneY, oneZ, oneTint;
+    varying vec3 at; varying vec2 edge;
+    void main() {
+      float fade = smoothstep(1.0, 0.72, max(abs(edge.x), abs(edge.y)));
+      float sun = max(shade(at, 0.0, one, oneX, oneY, oneZ), max(shade(at, -1.0, one, oneX, oneY, oneZ), shade(at, 1.0, one, oneX, oneY, oneZ))) * fade;
+      float hid = 0.0;
+      hid += max(0.0, 1.0 - slab(at + vec3(0.0, 0.18, 0.0), one, oneX, oneY, oneZ) / 0.18) * 0.24;
+      hid += max(0.0, 1.0 - slab(at + vec3(0.0, 0.55, 0.0), one, oneX, oneY, oneZ) / 0.55) * 0.22;
+      hid += max(0.0, 1.0 - slab(at + vec3(0.0, 1.2, 0.0), one, oneX, oneY, oneZ) / 1.2) * 0.2;
+      hid += max(0.0, 1.0 - slab(at + vec3(0.0, 2.2, 0.0), one, oneX, oneY, oneZ) / 2.2) * 0.14;
+      hid = min(hid, 0.8) * fade;
+      vec3 sky = vec3(0.98, 1.0, 1.04) * mix(vec3(1.0), oneTint * 0.5, hid);
+      vec3 full = vec3(0.98, 1.0, 1.04) + vec3(0.52, 0.5, 0.47);
+      vec3 lit = sky + vec3(0.52, 0.5, 0.47) * (1.0 - sun);
+      gl_FragColor = vec4(tone(lit * 0.93) / tone(full * 0.93) + grain(gl_FragCoord.xy), 1.0);
+    }`;
+  const SHELF_ICON_VERTEX = `
+    attribute vec3 place, normal;
+    uniform mat4 view;
+    uniform vec4 one; uniform vec3 oneX, oneY, oneZ;
+    varying vec3 at, facing;
+    varying vec2 art;
+    varying float front;
+    void main() {
+      at = one.xyz + (oneX * place.x + oneY * place.y + oneZ * place.z) * one.w;
+      facing = oneX * normal.x + oneY * normal.y + oneZ * normal.z;
+      art = place.xy * 0.5 + 0.5;
+      front = normal.z;
+      gl_Position = view * vec4(at, 1.0);
+    }`;
+  const SHELF_ICON_FRAGMENT = `${SHELF_COMMON}
+    uniform sampler2D picture;
+    uniform vec3 oneTint, eye;
+    uniform float self;
+    varying vec3 at, facing; varying vec2 art; varying float front;
+    vec3 sky(vec3 d, float blur) {
+      float window_ = smoothstep(0.76 - blur, 0.76 + blur, dot(d, vec3(-0.473, 0.71, 0.521))) * 1.7;
+      return mix(vec3(0.7), vec3(0.82, 0.84, 0.87) * mix(0.75, 1.0, smoothstep(-0.1, 0.8, d.y)), smoothstep(-0.2, 0.15, d.y)) + window_;
+    }
+    void main() {
+      vec3 n = normalize(facing);
+      vec3 v = normalize(eye - at);
+      vec3 base = mix(oneTint, pow(texture2D(picture, vec2(art.x, 1.0 - art.y)).rgb, vec3(2.2)), smoothstep(0.12, 0.4, front));
+      float sun = 0.0, hid = 0.0;
+      for (int i = 0; i < COUNT; i++) {
+        if (abs(float(i) - self) < 0.5 || spot[i].w < 0.02) continue;
+        vec3 gap = spot[i].xyz - at;
+        if (dot(gap, gap) > 30.0) continue;
+        sun = max(sun, shade(at + n * 0.02, 0.0, spot[i], across[i], up[i], face[i]));
+        hid += max(0.0, 1.0 - slab(at + n * 0.35, spot[i], across[i], up[i], face[i]) / 0.35) * 0.26;
+        hid += max(0.0, 1.0 - slab(at + n * 1.0, spot[i], across[i], up[i], face[i]) / 1.0) * 0.26;
+      }
+      float upness = n.y * 0.5 + 0.5;
+      vec3 below = vec3(1.12) * mix(0.42, 1.0, smoothstep(0.0, 1.1, at.y));
+      vec3 light = mix(below, vec3(0.98, 1.0, 1.04), smoothstep(0.1, 0.9, upness)) * (1.0 - min(hid, 0.7));
+      light += vec3(0.65, 0.62, 0.58) * max(dot(n, SUN), 0.0) * (1.0 - sun);
+      float glance = 0.018 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+      vec3 c = base * light + sky(reflect(-v, n), 0.1) * glance * (1.0 - min(hid, 0.7));
+      gl_FragColor = vec4(tone(c) + grain(gl_FragCoord.xy), 1.0);
+    }`;
+
+  let onWorkFilter = null; // set by renderWork, so a filter can rearrange the shelf
 
   function externalLink(label, url) {
     const a = el("a", "", `${label} ↗`);
@@ -361,167 +508,793 @@
     return a;
   }
 
-  /** The big album cover: the project's name, a "side" line, and its screenshot or dotted initial. */
-  function fillSleeve(sleeve, p, i) {
-    sleeve.className = `sleeve c${i % CARD_COLORS}`;
-    sleeve.replaceChildren(el("span", "cover-name", p.name), el("span", "cover-meta", `Side ${String.fromCharCode(65 + (i % 2))} · ${p.platform}`));
-    const initial = () => { const letter = el("span", "card-initial", p.name[0]); letter.setAttribute("aria-hidden", "true"); return letter; };
-    if (!p.cover) { sleeve.appendChild(initial()); return; }
-    const shot = framedShot(p.cover, "");
-    shot.classList.add("cover-shot");
-    shot.querySelector("img").loading = "eager";
-    shot.querySelector("img").addEventListener("error", () => shot.replaceWith(initial()), { once: true });
-    sleeve.appendChild(shot);
-  }
-
-  /** The small cover standing in the crate (phrasing content only, as it sits inside a button). */
-  function miniCover(p, i) {
-    const cover = el("span", `mini-cover c${i % CARD_COLORS}`);
-    cover.appendChild(el("span", "mini-name", p.name));
-    if (p.cover) {
-      const img = el("img", `mini-shot mini-${p.cover.kind}`);
-      img.src = p.cover.src;
-      img.alt = "";
-      img.loading = "lazy";
-      img.addEventListener("error", () => img.remove(), { once: true });
-      cover.appendChild(img);
+  /** One icon as a square canvas. */
+  async function paintIcon(p, i, size) {
+    const [spareBg, spareInk] = ICON_SPARE[i % ICON_SPARE.length];
+    const look = ICON_ART[p.name] || { bg: spareBg, letter: p.name[0], ink: spareInk };
+    const c = el("canvas");
+    c.width = c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = look.bg;
+    ctx.fillRect(0, 0, size, size);
+    if (look.letter) {
+      ctx.fillStyle = look.ink;
+      ctx.font = `900 ${size * 0.84}px "Archivo Expanded", sans-serif`;
+      ctx.textAlign = "center";
+      const m = ctx.measureText(look.letter);
+      ctx.fillText(look.letter, size / 2, size / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     } else {
-      cover.appendChild(el("span", "card-initial", p.name[0]));
+      const img = new Image(size, size);
+      img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">${look.art}</svg>`)}`;
+      await img.decode();
+      ctx.drawImage(img, 0, 0, size, size);
     }
-    return cover;
+    return { canvas: c, bg: look.bg };
   }
 
-  function fillTrack(track, p, i, total) {
-    const title = el("h3", "", p.name);
-    const stack = el("ul", "track-stack");
-    stack.setAttribute("aria-label", "Built with");
-    p.stack.split(" · ").forEach((tool) => stack.appendChild(el("li", "", tool)));
-    const actions = el("div", "track-actions");
-    actions.appendChild(openProjectButton("Open project", i, "track-open"));
-    if (p.live) actions.appendChild(externalLink(p.liveLabel || "Live", p.live));
-    if (p.source) actions.appendChild(externalLink("Source", p.source));
-    const nav = el("div", "track-nav");
-    const prev = el("button", "", "←");
-    const next = el("button", "", "→");
-    prev.type = next.type = "button";
-    prev.dataset.step = "-1";
-    next.dataset.step = "1";
-    prev.setAttribute("aria-label", "Previous project");
-    next.setAttribute("aria-label", "Next project");
-    nav.append(prev, next);
-    const top = el("div", "track-top");
-    top.append(el("span", "track-no", `Track ${String(i + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`), nav);
-    track.replaceChildren(top, title, el("p", "track-tagline", p.tagline), stack, actions);
+  /** The icon's shape: a rounded square with soft edges, 2 wide, as points, normals and triangles. */
+  function iconShape() {
+    const thick = SHELF.thick / SHELF.size;
+    const round = 0.46; // corner radius
+    const soft = 0.105; // how rounded the edges are
+    const steps = 18; // per corner
+    const bevel = 7;
+    const outline = [];
+    [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([sx, sy], q) => {
+      for (let i = 0; i <= steps; i++) {
+        const a = (q + i / steps) * (Math.PI / 2);
+        outline.push([sx * (1 - round), sy * (1 - round), Math.cos(a), Math.sin(a)]);
+      }
+    });
+    const points = [];
+    const ring = (inset, z, side, front) => outline.forEach(([x, y, nx, ny]) => points.push(x + nx * (round - inset), y + ny * (round - inset), z, nx * side, ny * side, front));
+    const angles = [...Array(bevel).keys()].map((i) => (i / (bevel - 1)) * (Math.PI / 2));
+    angles.forEach((a) => ring(soft * (1 - Math.sin(a)), thick - soft * (1 - Math.cos(a)), Math.sin(a), Math.cos(a)));
+    angles.slice().reverse().forEach((a) => ring(soft * (1 - Math.sin(a)), -thick + soft * (1 - Math.cos(a)), Math.sin(a), -Math.cos(a)));
+    const n = outline.length;
+    const rings = bevel * 2;
+    const front = points.length / 6;
+    points.push(0, 0, thick, 0, 0, 1, 0, 0, -thick, 0, 0, -1);
+    const faces = [];
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      faces.push(front, i, next, front + 1, (rings - 1) * n + next, (rings - 1) * n + i);
+      for (let r = 0; r < rings - 1; r++) faces.push(r * n + i, (r + 1) * n + i, r * n + next, r * n + next, (r + 1) * n + i, (r + 1) * n + next);
+    }
+    return { points: new Float32Array(points), faces: new Uint16Array(faces) };
+  }
+
+  /** Everything that touches the graphics card. Returns null when WebGL isn't available. */
+  function shelfPainter(canvas, count) {
+    const gl = canvas.getContext("webgl", { alpha: false, antialias: true, powerPreference: "high-performance" });
+    if (!gl) return null;
+    const names = ["view", "spot", "across", "up", "face", "tint", "one", "oneX", "oneY", "oneZ", "oneTint", "eye", "self", "picture", "patch_"];
+    const program = (vertex, fragment) => {
+      const p = gl.createProgram();
+      [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment.replace("NUM", String(count))]].forEach(([type, source]) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, source);
+        gl.compileShader(s);
+        gl.attachShader(p, s);
+      });
+      gl.linkProgram(p);
+      return { p, at: {} };
+    };
+    const buffer = (type, data) => { const b = gl.createBuffer(); gl.bindBuffer(type, b); gl.bufferData(type, data, gl.STATIC_DRAW); return b; };
+    const shape = iconShape();
+    let floor, icon, square, points, faces;
+    let textures = [];
+    let quiet, smooth; // extensions, asked for again whenever the graphics card resets
+    function build() {
+      quiet = gl.getExtension("KHR_parallel_shader_compile");
+      smooth = gl.getExtension("EXT_texture_filter_anisotropic");
+      floor = program(SHELF_FLOOR_VERTEX, SHELF_FLOOR_FRAGMENT);
+      icon = program(SHELF_ICON_VERTEX, SHELF_ICON_FRAGMENT);
+      square = buffer(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+      points = buffer(gl.ARRAY_BUFFER, shape.points);
+      faces = buffer(gl.ELEMENT_ARRAY_BUFFER, shape.faces);
+      textures = [];
+    }
+    build();
+    // Shaders build in the background; asking about them too early would hold the page up
+    async function built() {
+      for (const it of [floor, icon]) {
+        while (quiet && !gl.isContextLost() && !gl.getProgramParameter(it.p, quiet.COMPLETION_STATUS_KHR)) await new Promise((done) => setTimeout(done, 30));
+        if (!gl.getProgramParameter(it.p, gl.LINK_STATUS)) throw new Error("Work shelf: the shaders didn't build");
+        names.forEach((name) => { it.at[name] = gl.getUniformLocation(it.p, name); });
+      }
+    }
+    const flatten = (list) => new Float32Array(list.flat());
+
+    return {
+      build,
+      built,
+      picture(i, source) {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        if (smooth) gl.texParameteri(gl.TEXTURE_2D, smooth.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+        textures[i] = t;
+      },
+      draw(view, eye, icons) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(1, 1, 1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const one = (at, it) => {
+          gl.uniform4f(at.one, it.x, it.y, it.z, it.half);
+          gl.uniform3fv(at.oneX, it.axes[0]);
+          gl.uniform3fv(at.oneY, it.axes[1]);
+          gl.uniform3fv(at.oneZ, it.axes[2]);
+          gl.uniform3fv(at.oneTint, it.tint);
+        };
+        const shown = icons.filter((it) => it.half > 0.02);
+
+        gl.useProgram(floor.p);
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.DST_COLOR, gl.ZERO); // darkens what's there
+        gl.bindBuffer(gl.ARRAY_BUFFER, square);
+        const c2 = gl.getAttribLocation(floor.p, "corner2");
+        gl.enableVertexAttribArray(c2);
+        gl.vertexAttribPointer(c2, 2, gl.FLOAT, false, 0, 0);
+        gl.uniformMatrix4fv(floor.at.view, false, view);
+        shown.forEach((it) => {
+          if (it.y > 9) return;
+          const reach = it.half * 1.45 + 1.1 + it.y * 0.5;
+          one(floor.at, it);
+          gl.uniform4f(floor.at.patch_, it.x + it.y * 0.35, it.z - it.y * 0.32, reach, reach);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        });
+        gl.disable(gl.BLEND);
+        gl.disableVertexAttribArray(c2);
+
+        gl.useProgram(icon.p);
+        gl.enable(gl.DEPTH_TEST);
+        gl.bindBuffer(gl.ARRAY_BUFFER, points);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, faces);
+        const place = gl.getAttribLocation(icon.p, "place");
+        const normal = gl.getAttribLocation(icon.p, "normal");
+        gl.enableVertexAttribArray(place);
+        gl.enableVertexAttribArray(normal);
+        gl.vertexAttribPointer(place, 3, gl.FLOAT, false, 24, 0);
+        gl.vertexAttribPointer(normal, 3, gl.FLOAT, false, 24, 12);
+        gl.uniformMatrix4fv(icon.at.view, false, view);
+        gl.uniform3fv(icon.at.eye, eye);
+        gl.uniform4fv(icon.at.spot, flatten(icons.map((it) => [it.x, it.y, it.z, it.half])));
+        gl.uniform3fv(icon.at.across, flatten(icons.map((it) => it.axes[0])));
+        gl.uniform3fv(icon.at.up, flatten(icons.map((it) => it.axes[1])));
+        gl.uniform3fv(icon.at.face, flatten(icons.map((it) => it.axes[2])));
+        gl.uniform1i(icon.at.picture, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        icons.forEach((it, i) => {
+          if (it.half <= 0.02 || !textures[i]) return;
+          one(icon.at, it);
+          gl.uniform1f(icon.at.self, i);
+          gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+          gl.drawElements(gl.TRIANGLES, shape.faces.length, gl.UNSIGNED_SHORT, 0);
+        });
+        gl.disableVertexAttribArray(place);
+        gl.disableVertexAttribArray(normal);
+      },
+    };
+  }
+
+  // The icons' sounds: bubbles, each icon at its own pitch. A sound is a few notes on top of each other, each written as
+  // [wave, [[seconds, Hz], …] the pitch glides through, when it starts, how long it rings, how loud]
+  const SHELF_SOUND = {
+    volume: { land: 0.75, bump: 0.32, hop: 0.62 },
+    scale: [1, 1.25, 1.5, 0.75, 1.125, 1.667, 0.8333, 1.333, 1.5, 1, 1.25], // how high each icon sings; any two go together
+    notes: {
+      hop: [["sine", [[0, 330], [0.09, 990]], 0, 0.045, 1], ["sine", [[0, 760], [0.05, 1650]], 0.085, 0.022, 0.35]],
+      land: [["sine", [[0, 560], [0.055, 235]], 0, 0.05, 1], ["sine", [[0, 420], [0.045, 760]], 0.105, 0.024, 0.34], ["sine", [[0, 560], [0.03, 940]], 0.18, 0.014, 0.14]],
+      bump: [["sine", [[0, 820], [0.028, 1450]], 0, 0.013, 1]],
+    },
+  };
+  async function shelfSounds() {
+    const rate = 44100;
+    const made = await Promise.all(Object.entries(SHELF_SOUND.notes).map(async ([name, notes]) => {
+      const ctx = new OfflineAudioContext(1, Math.ceil(rate * Math.max(...notes.map(([, , at, ring]) => at + ring * 6.5 + 0.02))), rate);
+      notes.forEach(([wave, glide, at, ring, loud]) => {
+        const note = ctx.createOscillator();
+        const gain = ctx.createGain();
+        note.type = wave;
+        glide.forEach(([t, hz], i) => { if (i) note.frequency.exponentialRampToValueAtTime(hz, at + t); else note.frequency.setValueAtTime(hz, at); });
+        const held = at + (glide.length > 1 ? glide[glide.length - 1][0] * 0.55 : 0.004);
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(loud, at + 0.005);
+        gain.gain.setValueAtTime(loud, Math.max(at + 0.005, held));
+        gain.gain.setTargetAtTime(0, Math.max(at + 0.005, held), ring);
+        note.connect(gain).connect(ctx.destination);
+        note.start(at);
+      });
+      const buffer = await ctx.startRendering();
+      const data = buffer.getChannelData(0);
+      const top = data.reduce((most, v) => Math.max(most, Math.abs(v)), 0.01);
+      for (let i = 0; i < data.length; i++) data[i] *= Math.min(1, (data.length - i) / 200) / top;
+      return [name, buffer];
+    }));
+    return Object.fromEntries(made);
   }
 
   function renderWork() {
     const list = document.querySelector("[data-work]");
-    const deck = document.querySelector("[data-deck]");
-    const sleeve = document.querySelector("[data-sleeve]");
-    const label = document.querySelector("[data-vinyl-label]");
-    const track = document.querySelector("[data-track]");
-    const scroller = document.querySelector("[data-crate-scroll]");
-    const count = document.querySelector("[data-crate-count]");
-    if (!list || !deck || !track) return;
-    const total = SITE.projects.length;
-    let current = -1;
-    let swapTimer = 0;
-    let refocusStep = null; // the ← / → button to put focus back on once the details are redrawn
+    const info = document.querySelector("[data-shelf-info]");
+    if (!list || !info) return; // a stale cached page, right after a deploy
+    const section = list.closest(".projects");
+    const stage = list.closest(".shelf");
+    const phone = window.matchMedia("(max-width: 720px)");
+    const calm = () => reduceMotion || motionPaused;
+    let current = Math.max(0, SITE.projects.findIndex((p) => p.name === SHELF.start));
+
+    /* ----- The filter, the buttons and the words ----- */
+    const filter = document.querySelector("[data-shelf-filter]");
+    [...SITE.services.map((s) => ({ cat: s.cat, title: s.title })), { cat: "", title: "All", count: SITE.projects.length }].forEach(({ cat, title, count }) => {
+      const b = el("button", "", title);
+      b.type = "button";
+      b.dataset.cat = cat;
+      if (count) b.append(" ", el("span", "", String(count)));
+      b.setAttribute("aria-pressed", String(!cat));
+      b.addEventListener("click", () => filterWork(cat));
+      filter.appendChild(b);
+    });
 
     const rows = SITE.projects.map((p, i) => {
       const row = el("li", "work-row");
       row.dataset.cats = p.cats.join(" ");
-      const btn = el("button", "crate-record");
+      const btn = el("button", "shelf-icon");
       btn.type = "button";
       btn.setAttribute("aria-label", `${p.name}, ${p.platform}`);
-      btn.appendChild(miniCover(p, i));
-      btn.addEventListener("click", () => pick(i));
+      // The first press picks the project; pressing the picked one opens it
+      btn.addEventListener("click", (e) => { if (i !== current) { e.stopPropagation(); pick(i); } });
       row.appendChild(btn);
       list.appendChild(row);
       return row;
     });
+    const buttons = rows.map((row) => row.firstChild);
     const visible = () => rows.filter((row) => !row.hidden);
-    const updateCount = () => { const n = visible().length; count.textContent = `${n} record${n === 1 ? "" : "s"}`; };
 
-    // Brings the picked cover to the middle of the crate (only the crate scrolls, never the page)
-    const centre = (row) => {
-      const s = scroller.getBoundingClientRect();
-      const r = row.getBoundingClientRect();
-      scroller.scrollBy({ left: r.left - s.left - (s.width - r.width) / 2, behavior: reduceMotion ? "auto" : "smooth" });
-    };
-
-    const show = (i) => {
-      const p = SITE.projects[i];
-      fillSleeve(sleeve, p, i);
-      label.className = `vinyl-label c${i % CARD_COLORS}`;
-      label.textContent = p.name;
-      fillTrack(track, p, i, total);
-      if (refocusStep) { track.querySelector(`[data-step="${refocusStep}"]`).focus({ preventScroll: true }); refocusStep = null; }
-      // Clicking the big cover opens the project, like the Open project button
-      sleeve.onclick = () => track.querySelector("[data-open-project]").click();
-    };
-
-    function pick(i, instant) {
-      if (i === current) { refocusStep = null; return; }
-      const first = current === -1;
-      current = i;
-      rows.forEach((row, j) => {
-        row.classList.toggle("is-current", j === i);
-        row.querySelector("button").setAttribute("aria-pressed", String(j === i));
-      });
-      if (!first) centre(rows[i]);
-      clearTimeout(swapTimer);
-      if (first || instant || reduceMotion) { show(i); if (!first) deck.classList.add("is-out"); return; }
-      deck.classList.remove("is-out");
-      track.classList.add("is-swapping");
-      swapTimer = setTimeout(() => { show(i); deck.classList.add("is-out"); track.classList.remove("is-swapping"); }, SWAP_MS);
+    // Nothing jumps with reduced motion, so there's nothing to hear
+    const sound = reduceMotion ? null : setupSounds(section.querySelector(".projects-head"), { load: shelfSounds, choose: (name) => name, volume: SHELF_SOUND.volume, sample: "land", vary: 0 });
+    const lastSound = {};
+    function hear(name, loud, pitch) {
+      const now = performance.now();
+      if (!sound || loud < 0.06 || now - (lastSound[name] || 0) < 45) return; // several at once would blur into noise
+      lastSound[name] = now;
+      sound.play(name, 0, Math.min(1, loud), pitch);
     }
 
-    // Step through the visible records (the ← → buttons, or arrow keys in the crate)
-    const step = (dir) => {
-      const vis = visible();
-      const at = vis.indexOf(rows[current]);
-      const row = vis[(at + dir + vis.length) % vis.length];
-      pick(rows.indexOf(row));
-      return row;
-    };
-    track.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-step]");
-      if (!btn) return;
-      refocusStep = btn.dataset.step;
-      step(Number(btn.dataset.step));
-    });
+    let swap = 0;
+    function describe(now) {
+      const p = SITE.projects[current];
+      buttons.forEach((b, i) => {
+        b.setAttribute("aria-pressed", String(i === current));
+        if (i === current) b.dataset.openProject = String(i); else delete b.dataset.openProject;
+      });
+      const fill = () => {
+        const actions = el("div", "shelf-actions");
+        actions.appendChild(openProjectButton("Open project", current, "shelf-open"));
+        if (p.live) actions.appendChild(externalLink(p.liveLabel || "Live", p.live));
+        if (p.source) actions.appendChild(externalLink("Source", p.source));
+        info.replaceChildren(el("h3", "", p.name), el("p", "", p.tagline), actions);
+        info.classList.remove("is-swapping");
+      };
+      clearTimeout(swap);
+      if (now || calm()) { fill(); return; }
+      info.classList.add("is-swapping");
+      swap = setTimeout(fill, 170);
+    }
+
+    // Arrow keys step through the projects on show
     list.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
-      step(e.key === "ArrowLeft" ? -1 : 1).querySelector("button").focus();
+      const vis = visible();
+      const row = vis[(vis.indexOf(rows[current]) + (e.key === "ArrowLeft" ? -1 : 1) + vis.length) % vis.length];
+      pick(rows.indexOf(row));
+      row.firstChild.focus({ preventScroll: true });
     });
 
+    /* ----- The icons and how they move ----- */
+    const FLAT = -Math.PI / 2;
+    const icons = SITE.projects.map((_, i) => ({
+      x: 0, y: SHELF.thick, z: 0, turnX: FLAT, turnY: 0, turnZ: 0, tipX: 0, tipZ: 0, grow: 1,
+      vx: 0, vy: 0, vz: 0, wX: 0, wY: 0, wZ: 0, uX: 0, uZ: 0, vg: 0,
+      spot: [0, 0], flying: false, falling: false, twist: SHELF.twists[i % SHELF.twists.length], mode: "flat", wait: 0, half: 0, axes: [[1, 0, 0], [0, 0, -1], [0, 1, 0]], tint: [1, 1, 1],
+    }));
+    const canvas = el("canvas", "shelf-art");
+    canvas.setAttribute("aria-hidden", "true");
+    let painter = null;
+    let lens = null; // the camera: { w, h, f, cx, cy, eye, right, up, back, view }
+    let place = SHELF.picked.wide; // where the picked one floats
+    let arrived = false; // they've come in
+    let ready = false; // pictures loaded
+    let onScreen = false;
+    let raf = 0;
+    let last = 0;
+    let clock = 0;
+    let ratio = 0;
+    let quality = 1;
+    const pointer = { on: false, x: 0, y: 0, px: 0, pz: 0, vx: 0, vz: 0, t: 0, over: -1, grab: -1, lean: [0, 0] };
+
+    const isOut = (i) => rows[i].hidden;
+    // Gives every icon on show a place on the floor, moving each as little as possible
+    function arrange() {
+      const others = icons.map((_, i) => i).filter((i) => i !== current && !isOut(i));
+      const spots = shelfSpots(others.length, phone.matches);
+      place = phone.matches ? (others.length > 4 ? SHELF.picked.phone : SHELF.picked.phoneFew) : SHELF.picked.wide;
+      if (!arrived) { others.forEach((i, n) => { icons[i].spot = spots[n]; }); return; }
+      const free = spots.slice();
+      others.forEach((i) => {
+        const it = icons[i];
+        let best = 0;
+        free.forEach((s, n) => { if (Math.hypot(s[0] - it.x, s[1] - it.z) < Math.hypot(free[best][0] - it.x, free[best][1] - it.z)) best = n; });
+        [it.spot] = free.splice(best, 1);
+      });
+    }
+
+    function stand(i, flip) {
+      const it = icons[i];
+      it.mode = "up";
+      if (!flip) return;
+      it.turnX -= Math.PI * 2; // comes up with a somersault
+      hear("hop", 1, SHELF_SOUND.scale[i % SHELF_SOUND.scale.length]);
+      it.vy = 15;
+      it.vz = -9;
+      it.wZ = 0;
+      // The ones beside it jump a little
+      icons.forEach((o, n) => {
+        if (n === i || o.mode !== "flat" || o.y > 0.5) return;
+        const d = Math.hypot(o.x - it.x, o.z - it.z);
+        const push = Math.max(0, 1 - d / 3.4);
+        o.vy += push * 5;
+        o.vx += ((o.x - it.x) / (d || 1)) * push * 3;
+        o.vz += ((o.z - it.z) / (d || 1)) * push * 3;
+      });
+    }
+    function lie(i, thrown) {
+      const it = icons[i];
+      it.mode = "flat";
+      it.turnX = Math.atan2(Math.sin(it.turnX), Math.cos(it.turnX)); // forget whole turns
+      it.flying = it.falling = thrown;
+      if (thrown) { it.vz += 15; it.vy = -3; } // passes in front of the one coming up
+    }
+
+    function pick(i) {
+      if (i === current) return;
+      const old = current;
+      current = i;
+      describe();
+      icons[old].spot = icons[i].spot;
+      stand(i, !calm());
+      lie(old, !calm());
+      if (calm()) settle();
+      seat();
+      start();
+    }
+
+    // Puts everything straight where it belongs
+    function settle() {
+      icons.forEach((it, i) => {
+        const up = i === current;
+        Object.assign(it, { vx: 0, vy: 0, vz: 0, wX: 0, wY: 0, wZ: 0, uX: 0, uZ: 0, vg: 0, tipX: 0, tipZ: 0, wait: 0, flying: false, falling: false, mode: up ? "up" : "flat" });
+        it.x = up ? place.x : it.spot[0];
+        it.z = up ? place.z : it.spot[1];
+        it.y = up ? place.y : SHELF.thick;
+        it.turnX = up ? upTilt() : FLAT;
+        it.turnY = up ? -0.2 : 0;
+        it.turnZ = up ? 0.06 : it.twist;
+        it.grow = isOut(i) ? 0 : up ? place.grow : 1;
+      });
+      arrived = true;
+    }
+    const upTilt = () => (phone.matches ? -0.72 : -0.62);
+
+    // They skid in from both sides, then the picked one drops in and turns to face you
+    function enter() {
+      arrived = true;
+      icons.forEach((it, i) => {
+        if (i === current) {
+          Object.assign(it, { x: place.x, y: 11, z: place.z, vy: -6, turnX: upTilt() - Math.PI * 2, turnY: -0.2, turnZ: 0.06, grow: place.grow, mode: "up", wait: 0.42 });
+          return;
+        }
+        const side = it.spot[0] < -0.05 || (Math.abs(it.spot[0]) <= 0.05 && i % 2) ? -1 : 1;
+        Object.assign(it, { x: side * (10 + Math.abs(it.spot[0])), z: it.spot[1] + (i % 3 - 1) * 0.5, y: SHELF.thick, turnZ: it.twist - side * 2.6, grow: isOut(i) ? 0 : 1, wait: (5 - Math.min(5, Math.abs(it.spot[0]))) * 0.045 + (i % 3) * 0.03 });
+      });
+      start();
+    }
+
+    const lean = (v) => Math.max(-0.32, Math.min(0.32, v));
+    const spring = (it, at, speed, to, pull, drag, dt) => { it[speed] += ((to - it[at]) * pull - it[speed] * drag) * dt; it[at] += it[speed] * dt; };
+
+    function move(dt) {
+      icons.forEach((it, i) => {
+        if (it.wait > 0) { it.wait -= dt; return; }
+        spring(it, "grow", "vg", isOut(i) ? 0 : it.mode === "up" ? place.grow : 1, 130, 15, dt);
+        if (it.grow < 0) { it.grow = 0; it.vg = 0; }
+        if (it.mode === "up") {
+          const bob = Math.sin(clock * 1.5);
+          spring(it, "x", "vx", place.x, 62, 11, dt);
+          spring(it, "z", "vz", place.z, 62, 11, dt);
+          spring(it, "y", "vy", place.y + bob * 0.05, 62, 10.5, dt);
+          spring(it, "turnX", "wX", upTilt() + pointer.lean[1] * 0.16, 52, 10.5, dt);
+          spring(it, "turnY", "wY", -0.2 + pointer.lean[0] * 0.34 + bob * 0.025, 52, 10, dt);
+          spring(it, "turnZ", "wZ", 0.06, 52, 10, dt);
+          spring(it, "tipX", "uX", 0, 60, 10, dt);
+          spring(it, "tipZ", "uZ", 0, 60, 10, dt);
+          return;
+        }
+        spring(it, "turnX", "wX", FLAT, 95, 13, dt);
+        spring(it, "turnY", "wY", 0, 95, 13, dt);
+        if (pointer.grab === i) {
+          spring(it, "x", "vx", pointer.px, 190, 20, dt);
+          spring(it, "z", "vz", pointer.pz, 190, 20, dt);
+          spring(it, "y", "vy", 1.15, 150, 17, dt);
+          spring(it, "tipX", "uX", Math.max(-0.7, Math.min(0.7, it.vz * 0.05)), 90, 11, dt);
+          spring(it, "tipZ", "uZ", Math.max(-0.7, Math.min(0.7, -it.vx * 0.05)), 90, 11, dt);
+          spring(it, "turnZ", "wZ", it.twist, 30, 6, dt);
+          return;
+        }
+        // The cursor lifts the one it's on and shoves whatever it sweeps through
+        let lift = 0;
+        let tipX = 0;
+        let tipZ = 0;
+        if (pointer.on && pointer.over !== current && pointer.grab < 0 && it.y < 0.9) {
+          const dx = it.x - pointer.px;
+          const dz = it.z - pointer.pz;
+          const near = Math.max(0, 1 - Math.hypot(dx, dz) / 1.25);
+          if (near > 0) {
+            const hit = Math.min(1, near * 2.2);
+            it.vx += pointer.vx * hit * dt * 5.5;
+            it.vz += pointer.vz * hit * dt * 5.5;
+            it.wZ += (pointer.vx * dz - pointer.vz * dx) * hit * dt * 1.6;
+          }
+          if (pointer.over === i && !it.falling) { lift = 0.2; tipX = lean(-dz * 0.3); tipZ = lean(dx * 0.3); }
+        }
+        const landed = it.y < 0.5;
+        spring(it, "x", "vx", it.spot[0], landed ? 34 : 46, landed ? 6.6 : 8, dt);
+        spring(it, "z", "vz", it.spot[1], landed ? 34 : 46, landed ? 6.6 : 8, dt);
+        spring(it, "turnZ", "wZ", it.twist, 26, 5, dt);
+        spring(it, "tipX", "uX", tipX, 120, 11, dt);
+        spring(it, "tipZ", "uZ", tipZ, 120, 11, dt);
+        // How high its middle sits when it touches the floor, leaning or not
+        const up = Math.min(1, Math.abs(Math.cos(it.tipX) * Math.cos(it.tipZ) * Math.sin(it.turnX)));
+        const rest = (SHELF.thick * up + 0.78 * SHELF.size * Math.sqrt(1 - up * up)) * Math.max(0.2, it.grow);
+        if (it.flying && Math.hypot(it.x - it.spot[0], it.z - it.spot[1]) < 0.75) it.flying = false;
+        if (it.flying) it.vy += ((1.3 - it.y) * 120 - it.vy * 16) * dt; // over the heads of the others
+        else if (lift && it.y < rest + lift + 0.05) it.vy += ((rest + lift - it.y) * 170 - it.vy * 15) * dt;
+        else it.vy -= SHELF.gravity * dt;
+        it.y += it.vy * dt;
+        if (it.y < rest) {
+          it.falling = false; // only now can the cursor lift it
+          if (it.vy < -5) {
+            knock(it, i, -it.vy);
+            hear("land", (-it.vy / 11) ** 1.2, SHELF_SOUND.scale[i % SHELF_SOUND.scale.length]);
+          }
+          it.y = rest;
+          it.vy = it.vy < -1.4 ? -it.vy * 0.3 : 0;
+        }
+      });
+      // Icons on the floor bump into each other
+      for (let a = 0; a < icons.length; a++) {
+        const p = icons[a];
+        if (p.mode !== "flat" || p.y > 0.7 || p.grow < 0.5 || p.wait > 0 || pointer.grab === a) continue;
+        for (let b = a + 1; b < icons.length; b++) {
+          const q = icons[b];
+          if (q.mode !== "flat" || q.y > 0.7 || q.grow < 0.5 || q.wait > 0 || pointer.grab === b) continue;
+          const dx = q.x - p.x;
+          const dz = q.z - p.z;
+          const d = Math.hypot(dx, dz) || 0.001;
+          const over = 1.82 - d;
+          if (over <= 0) continue;
+          const nx = dx / d;
+          const nz = dz / d;
+          p.x -= nx * over * 0.5; p.z -= nz * over * 0.5;
+          q.x += nx * over * 0.5; q.z += nz * over * 0.5;
+          const closing = (p.vx - q.vx) * nx + (p.vz - q.vz) * nz;
+          if (closing <= 0) continue;
+          if (closing > 1.2) hear("bump", 0.12 + closing / 10, SHELF_SOUND.scale[a % SHELF_SOUND.scale.length]);
+          const j = closing * 0.78;
+          p.vx -= nx * j; p.vz -= nz * j;
+          q.vx += nx * j; q.vz += nz * j;
+          p.wZ += closing * 0.12; q.wZ -= closing * 0.12;
+        }
+      }
+    }
+
+    // One lands: those around it feel it
+    function knock(it, i, force) {
+      icons.forEach((o, n) => {
+        if (n === i || o.mode !== "flat" || o.y > 0.4 || o.grow < 0.5) return;
+        const push = Math.max(0, 1 - Math.hypot(o.x - it.x, o.z - it.z) / 3.2) * Math.min(1, force / 14);
+        o.vy += push * 4.5;
+        o.uX += push * (o.z > it.z ? 2 : -2);
+        o.uZ += push * (o.x > it.x ? -2 : 2);
+      });
+    }
+
+    function pose(it) {
+      const [cx, sx, cy, sy, cz, sz] = [Math.cos(it.turnX), Math.sin(it.turnX), Math.cos(it.turnY), Math.sin(it.turnY), Math.cos(it.turnZ), Math.sin(it.turnZ)];
+      const [ca, sa, cb, sb] = [Math.cos(it.tipX), Math.sin(it.tipX), Math.cos(it.tipZ), Math.sin(it.tipZ)];
+      const turn = ([x, y, z]) => {
+        const [x1, y1] = [cz * x - sz * y, sz * x + cz * y];
+        const [y2, z2] = [cx * y1 - sx * z, sx * y1 + cx * z];
+        const [x3, z3] = [cy * x1 + sy * z2, -sy * x1 + cy * z2];
+        const [x4, y4] = [cb * x3 - sb * y2, sb * x3 + cb * y2];
+        return [x4, ca * y4 - sa * z3, sa * y4 + ca * z3];
+      };
+      it.axes = [turn([1, 0, 0]), turn([0, 1, 0]), turn([0, 0, 1])];
+      it.half = it.wait > 0 && it.mode === "up" ? 0 : SHELF.size * it.grow;
+    }
+
+    /* ----- The camera, and going from the screen to the floor ----- */
+    const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    function aim() {
+      const box = section.getBoundingClientRect();
+      const s = stage.getBoundingClientRect();
+      const w = box.width;
+      const h = Math.round(s.bottom - box.top + (phone.matches ? 90 : 190));
+      const look = phone.matches ? SHELF.lens.phone : SHELF.lens.wide;
+      const f = Math.min((w * look.span) / (phone.matches ? 0.363 : 1.0148), s.height / look.rows);
+      const back = look.from.map((v, i) => v - look.at[i]);
+      const far = Math.hypot(...back);
+      back.forEach((v, i) => { back[i] = v / far; });
+      const right = [1, 0, 0];
+      const up = [0, back[2], -back[1]];
+      const cx = w / 2;
+      const cy = s.top - box.top + s.height * look.middle;
+      const e = look.from;
+      const near = 1;
+      const deep = 60;
+      const [mx, my] = [(2 * cx) / w - 1, 1 - (2 * cy) / h];
+      const v = [[...right, -dot3(right, e)], [...up, -dot3(up, e)], [...back, -dot3(back, e)]];
+      const rowsOut = [
+        v[0].map((n, i) => (2 * f * n) / w - mx * v[2][i]),
+        v[1].map((n, i) => (2 * f * n) / h - my * v[2][i]),
+        v[2].map((n, i) => n * ((deep + near) / (near - deep)) + (i === 3 ? (2 * deep * near) / (near - deep) : 0)),
+        v[2].map((n) => -n),
+      ];
+      lens = { w, h, f, cx, cy, eye: e, right, up, back, view: new Float32Array([0, 1, 2, 3].flatMap((c) => rowsOut.map((r) => r[c]))) };
+      canvas.style.height = `${h}px`;
+      ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(SHELF.maxPixels / (w * h))) * quality;
+      const [pw, ph] = [Math.round(w * ratio), Math.round(h * ratio)];
+      if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    }
+    function toScreen(x, y, z) {
+      const d = [x - lens.eye[0], y - lens.eye[1], z - lens.eye[2]];
+      const depth = -dot3(d, lens.back);
+      return { x: lens.cx + (lens.f * dot3(d, lens.right)) / depth, y: lens.cy - (lens.f * dot3(d, lens.up)) / depth, k: lens.f / depth };
+    }
+    function ray(x, y) {
+      const a = (x - lens.cx) / lens.f;
+      const b = (lens.cy - y) / lens.f;
+      return [0, 1, 2].map((i) => lens.right[i] * a + lens.up[i] * b - lens.back[i]);
+    }
+    /** The icon under a point of the section, or -1. */
+    function iconAt(x, y) {
+      const d = ray(x, y);
+      let found = -1;
+      let nearest = Infinity;
+      icons.forEach((it, i) => {
+        if (it.half < 0.3 || isOut(i)) return;
+        const [ax, ay, az] = it.axes;
+        const lean = dot3(d, az);
+        if (Math.abs(lean) < 0.01) return;
+        [1, 0, -1].forEach((off) => { // its front, middle and back
+          const thick = off * it.half * (SHELF.thick / SHELF.size);
+          const to = [it.x + az[0] * thick - lens.eye[0], it.y + az[1] * thick - lens.eye[1], it.z + az[2] * thick - lens.eye[2]];
+          const t = dot3(to, az) / lean;
+          if (t <= 0 || t >= nearest) return;
+          const q = [0, 1, 2].map((n) => d[n] * t - to[n]);
+          if (Math.max(Math.abs(dot3(q, ax)), Math.abs(dot3(q, ay))) < it.half) { nearest = t; found = i; }
+        });
+      });
+      return found;
+    }
+
+    // The real buttons sit over the drawing, so the keyboard and screen readers find them where they look
+    function seat() {
+      if (!lens || stage.classList.contains("is-flat")) return;
+      const box = section.getBoundingClientRect();
+      const s = stage.getBoundingClientRect();
+      buttons.forEach((b, i) => {
+        const up = i === current;
+        const at = up ? toScreen(place.x, place.y, place.z) : toScreen(icons[i].spot[0], SHELF.thick, icons[i].spot[1]);
+        const w = at.k * SHELF.size * 2 * (up ? place.grow : 1);
+        const h = w * (up ? 1 : 0.86);
+        Object.assign(b.style, { left: `${at.x - w / 2 - (s.left - box.left)}px`, top: `${at.y - h / 2 - (s.top - box.top)}px`, width: `${w}px`, height: `${h}px` });
+      });
+    }
+
+    /* ----- Drawing ----- */
+    function paint() {
+      icons.forEach(pose);
+      painter.draw(lens.view, lens.eye, icons);
+      canvas.classList.add("is-drawn"); // it's black until something is drawn
+    }
+    let slow = [];
+    function frame(now) {
+      raf = 0;
+      if (!onScreen || !ready || document.hidden) { last = 0; return; }
+      const gap = last ? now - last : 16;
+      last = now;
+      if (!arrived) return;
+      if (calm()) { settle(); paint(); last = 0; return; }
+      const dt = Math.min(0.05, gap / 1000);
+      clock += dt;
+      // How fast the cursor is going; it dies away once it stops
+      const fade = Math.exp(-dt * 14);
+      pointer.vx *= fade;
+      pointer.vz *= fade;
+      if (pointer.on && pointer.grab < 0) pointer.over = iconAt(pointer.x, pointer.y); // they move under a still cursor
+      const steps = Math.max(1, Math.ceil(dt / 0.008));
+      for (let i = 0; i < steps; i++) move(dt / steps);
+      paint();
+      slow.push(gap);
+      if (slow.length > 50) {
+        const average = slow.slice(5).reduce((t, v) => t + v, 0) / (slow.length - 5);
+        slow = [];
+        if (average > SHELF.slowFrameMs && quality > 0.5) { quality *= 0.8; aim(); paint(); }
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    function start() { if (!raf && painter && ready && onScreen) raf = requestAnimationFrame(frame); }
+
+    /* ----- The cursor and fingers ----- */
+    function follow(e) {
+      const box = section.getBoundingClientRect();
+      const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+      const d = ray(x, y);
+      const height = pointer.grab >= 0 ? 1.15 : 0.45;
+      const t = (height - lens.eye[1]) / d[1];
+      const [px, pz] = [d[0] * t + lens.eye[0], d[2] * t + lens.eye[2]];
+      const dt = Math.max(0.004, (e.timeStamp - pointer.t) / 1000);
+      if (pointer.on && dt < 0.12) {
+        const cap = (v) => Math.max(-24, Math.min(24, v));
+        pointer.vx = pointer.vx * 0.5 + cap((px - pointer.px) / dt) * 0.5;
+        pointer.vz = pointer.vz * 0.5 + cap((pz - pointer.pz) / dt) * 0.5;
+      }
+      Object.assign(pointer, { x, y, px, pz, t: e.timeStamp, lean: [(x / lens.w) * 2 - 1, (y / lens.h) * 2 - 1] });
+      return iconAt(x, y);
+    }
+    let pressed = null;
+    let aimed = -1; // the icon a press ended on
+    function letGo() {
+      if (pointer.grab >= 0) {
+        const it = icons[pointer.grab];
+        const speed = Math.hypot(it.vx, it.vz);
+        if (speed > 16) { it.vx *= 16 / speed; it.vz *= 16 / speed; }
+        it.vy = Math.max(it.vy, 1.5);
+        it.flying = Math.hypot(it.x - it.spot[0], it.z - it.spot[1]) > 3; // a long way from home: it flies back
+      }
+      pointer.grab = -1;
+      pressed = null;
+      canvas.classList.remove("is-grabbing");
+    }
+    canvas.addEventListener("pointermove", (e) => {
+      if (!ready || !arrived) return;
+      const over = follow(e);
+      if (pressed && pointer.grab < 0 && pressed.i >= 0 && pressed.i !== current && !calm() && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) {
+        pointer.grab = pressed.i;
+        pressed.moved = true;
+        canvas.classList.add("is-grabbing");
+      }
+      pointer.on = e.pointerType === "mouse" || pointer.grab >= 0;
+      pointer.over = over;
+      canvas.classList.toggle("is-over", over >= 0);
+      start();
+    });
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!ready || !arrived || e.button > 0) return;
+      pressed = { i: follow(e), x: e.clientX, y: e.clientY, moved: false };
+      if (pressed.i >= 0) { try { canvas.setPointerCapture(e.pointerId); } catch { /* it already lifted */ } }
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      aimed = pressed && !pressed.moved && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 10 ? pressed.i : -1;
+      letGo();
+      if (e.pointerType !== "mouse") Object.assign(pointer, { on: false, over: -1, lean: [0, 0] });
+    });
+    // Acts on the click, not the lift: a finger's click comes later, and would land on the project card just opened
+    canvas.addEventListener("click", () => {
+      if (aimed === current) buttons[aimed].click(); // opens it
+      else if (aimed >= 0) pick(aimed);
+      aimed = -1;
+    });
+    canvas.addEventListener("pointercancel", () => { letGo(); Object.assign(pointer, { on: false, over: -1, lean: [0, 0] }); });
+    canvas.addEventListener("pointerleave", () => { if (pointer.grab < 0) Object.assign(pointer, { on: false, over: -1, lean: [0, 0] }); });
+
+    /* ----- Filtering ----- */
     onWorkFilter = () => {
-      updateCount();
       const vis = visible();
-      if (vis.length && !vis.includes(rows[current])) pick(rows.indexOf(vis[0]), true);
+      if (vis.length && !vis.includes(rows[current])) {
+        const old = current;
+        current = rows.indexOf(vis[0]);
+        stand(current, !calm() && arrived);
+        lie(old, false);
+        describe();
+      }
+      arrange();
+      if (calm() || !arrived) { if (arrived) settle(); }
+      seat();
+      start();
     };
 
-    pick(0);
-    updateCount();
-    // The first record slides out of its sleeve when the section comes into view
-    if (reduceMotion || !("IntersectionObserver" in window)) { deck.classList.add("is-out"); return; }
-    const seen = new IntersectionObserver(([entry]) => {
+    /* ----- Starting up ----- */
+    describe(true);
+    arrange();
+    const size = () => ((window.devicePixelRatio || 1) > 1.4 && !phone.matches ? 1024 : 512);
+    async function load() {
+      try { await document.fonts.load('900 40px "Archivo Expanded"', "g"); } catch { /* the fallback font draws the letter */ }
+      for (let i = 0; i < icons.length; i++) {
+        const { canvas: art, bg } = await paintIcon(SITE.projects[i], i, painter ? size() : 256);
+        if (!painter) { art.setAttribute("aria-hidden", "true"); buttons[i].appendChild(art); continue; }
+        icons[i].tint = [1, 3, 5].map((n) => (parseInt(bg.slice(n, n + 2), 16) / 255) ** 2.2);
+        painter.picture(i, art);
+        await new Promise((done) => setTimeout(done)); // let the page scroll between pictures
+      }
+      ready = true;
+      if (sound && painter && !sound.asked) { sound.asked = true; sound.load(); }
+    }
+
+    // Getting the graphics card ready takes a moment, so it waits for the intro to finish
+    const prepared = heroBuilt.then(async () => {
+      try {
+        painter = shelfPainter(canvas, icons.length);
+        if (painter) await painter.built();
+      } catch { painter = null; }
+      if (painter) return;
+      canvas.remove();
+      stage.classList.add("is-flat");
+      buttons.forEach((b) => b.removeAttribute("style")); // no longer placed over the drawing
+      load();
+    });
+    section.prepend(canvas);
+    aim();
+    seat();
+    const refit = () => {
+      if (phone.matches !== refit.phone) { refit.phone = phone.matches; arrange(); if (arrived && calm()) settle(); }
+      aim();
+      seat();
+      if (painter && ready && arrived) paint(); // a resized canvas is blank
+      start();
+    };
+    refit.phone = phone.matches;
+    if ("ResizeObserver" in window) { const ro = new ResizeObserver(refit); ro.observe(stage); ro.observe(section); }
+    else window.addEventListener("resize", refit);
+    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); ready = false; canvas.classList.remove("is-drawn"); });
+    canvas.addEventListener("webglcontextrestored", () => { painter.build(); painter.built().then(load).then(start); });
+    document.addEventListener("visibilitychange", () => { last = 0; start(); });
+    document.querySelector("[data-motion-toggle]")?.addEventListener("click", () => setTimeout(start));
+
+    const begin = () => prepared.then(() => (painter ? load() : null));
+    if (!("IntersectionObserver" in window)) { onScreen = true; begin().then(() => { settle(); start(); }); return; }
+    let loaded = null;
+    new IntersectionObserver(([entry], observer) => {
       if (!entry.isIntersecting) return;
-      seen.disconnect();
-      deck.classList.add("is-out");
-    }, { threshold: 0.4 });
-    seen.observe(deck);
+      observer.disconnect();
+      loaded = loaded || begin();
+    }, { rootMargin: "100% 0px" }).observe(section);
+    new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      if (sound) sound.rest(!onScreen);
+      last = 0;
+      start();
+    }).observe(canvas);
+    new IntersectionObserver(([entry], observer) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      loaded = loaded || begin();
+      loaded.then(() => { if (!painter) return; if (calm()) { settle(); start(); } else enter(); });
+    }, { threshold: 0.35 }).observe(stage);
   }
 
-  function filterWork(cat, label) {
-    const bar = document.querySelector("[data-work-filter]");
-    document.querySelectorAll(".work-row").forEach((row) => {
-      row.hidden = Boolean(cat) && !row.dataset.cats.split(" ").includes(cat);
-    });
-    bar.hidden = !cat;
-    bar.querySelector("[data-filter-label]").textContent = label || "";
+  /** Shows one kind of project ("" shows them all). The What I Build keys use it too. */
+  function filterWork(cat) {
+    document.querySelectorAll(".work-row").forEach((row) => { row.hidden = Boolean(cat) && !row.dataset.cats.split(" ").includes(cat); });
+    document.querySelectorAll("[data-shelf-filter] button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cat === (cat || ""))));
     if (onWorkFilter) onWorkFilter();
   }
 
@@ -629,7 +1402,7 @@
       key.href = "#work";
       key.style.setProperty("--i", i);
       key.setAttribute("aria-label", `${s.title}: see ${projects.length} project${projects.length === 1 ? "" : "s"}`);
-      key.addEventListener("click", () => filterWork(s.cat, s.title));
+      key.addEventListener("click", () => filterWork(s.cat));
       key.append(el("h3", "", s.title), el("p", "", projects.map((p) => p.name).join(", ")));
       list.appendChild(key);
     });
@@ -687,7 +1460,9 @@
     up: ["release"],
     volume: { down: 7, up: 4.9 }, // they were recorded very quietly
   };
-  const KEY_SOUND_KEY = "vs-key-sound"; // "off" once the visitor mutes the keys
+  const KEY_SOUND_KEY = "vs-key-sound"; // "off" once the visitor mutes the sound effects
+  let soundOn = readStore(KEY_SOUND_KEY) !== "off"; // one switch for the keys and the Work icons, with a button in each section
+  const soundButtons = [];
 
   // Loads the recordings, without the bit of silence MP3 puts in front, so they play the instant a key goes down
   async function loadKeySounds() {
@@ -710,11 +1485,15 @@
     return sounds;
   }
 
-  function setupKeySound(section) {
+  /**
+   * Sound effects for one section, with its mute button.
+   * @param {Element} home where the button goes
+   * @param {{ load: () => Promise<Object<string, AudioBuffer>>, choose: (name: string, i: number) => string, volume: Object<string, number>, sample: string }} kit
+   */
+  function setupSounds(home, kit) {
     const Audio_ = window.AudioContext || window.webkitAudioContext;
     const silent = { load() {}, play() {}, rest() {} };
     if (!Audio_ || !window.OfflineAudioContext) return silent;
-    let on = readStore(KEY_SOUND_KEY) !== "off";
     let audio = null;
     let out = null;
     let sounds = {};
@@ -726,30 +1505,31 @@
     button.type = "button";
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
     function show() {
-      button.setAttribute("aria-pressed", String(on));
-      button.setAttribute("aria-label", "Key sounds");
-      button.title = on ? "Mute the keys" : "Unmute the keys";
+      button.setAttribute("aria-pressed", String(soundOn));
+      button.setAttribute("aria-label", "Sound effects");
+      button.title = soundOn ? "Mute sound effects" : "Unmute sound effects";
     }
     show();
-    section.append(button);
+    soundButtons.push(show);
+    home.append(button);
 
-    function play(name, i) {
-      if (!on) return;
+    function play(name, i = 0, loud = 1, pitch = 1) {
+      if (!soundOn) return;
       if (!audio) { missed = { name, i, at: performance.now() }; return; }
-      const buffer = sounds[KEY_SOUND[name][i % KEY_SOUND[name].length]];
+      const buffer = sounds[kit.choose(name, i)];
       if (!buffer) return;
       const source = audio.createBufferSource();
       const gain = audio.createGain();
       source.buffer = buffer;
-      source.playbackRate.value = 0.985 + Math.random() * 0.03; // no two presses alike
-      gain.gain.value = KEY_SOUND.volume[name];
+      source.playbackRate.value = pitch * (1 + (Math.random() - 0.5) * (kit.vary ?? 0.03)); // no two key presses alike
+      gain.gain.value = kit.volume[name] * loud;
       source.connect(gain).connect(out);
       source.start();
     }
 
     // Browsers keep a page silent until the visitor clicks, taps or presses a key
     function unlock(e) {
-      if (!on || (e.type === "pointerdown" && e.pointerType !== "mouse")) return; // a finger only counts once it lifts
+      if (!soundOn || (e.type === "pointerdown" && e.pointerType !== "mouse")) return; // a finger only counts once it lifts
       if (!audio) {
         try { audio = new Audio_({ latencyHint: "interactive" }); } catch { return; }
         out = audio.createDynamicsCompressor(); // keeps the loudest peaks in check
@@ -760,7 +1540,12 @@
         if (e.type === "pointerup" && missed && missed.name === "down" && performance.now() - missed.at < 600) play("down", missed.i);
         missed = null;
       }
-      if (audio.state === "running" || (allowed && away)) return;
+      if (audio.state === "running") { // some browsers start it right away
+        allowed = true;
+        if (away) audio.suspend().catch(() => {});
+        return;
+      }
+      if (allowed && away) return;
       audio.resume().then(() => {
         allowed = true;
         if (away) audio.suspend();
@@ -769,14 +1554,14 @@
     ["pointerdown", "pointerup", "keydown"].forEach((type) => document.addEventListener(type, unlock, { capture: true, passive: true }));
 
     button.addEventListener("click", (e) => {
-      on = !on;
-      writeStore(KEY_SOUND_KEY, on ? "on" : "off");
-      show();
-      if (on) { unlock(e); play("down", 0); } // so they hear what they turned on
+      soundOn = !soundOn;
+      writeStore(KEY_SOUND_KEY, soundOn ? "on" : "off");
+      soundButtons.forEach((update) => update());
+      if (soundOn) { unlock(e); play(kit.sample); } // so they hear what they turned on
     });
 
     return {
-      load() { loadKeySounds().then((loaded) => { sounds = loaded; }, () => { /* no recordings: the keys stay silent */ }); },
+      load() { kit.load().then((loaded) => { sounds = loaded; }, () => { /* no sounds: it stays silent */ }); },
       play,
       rest(gone) { // the audio engine sleeps while the section is off screen
         away = gone;
@@ -790,7 +1575,7 @@
     const section = list.closest(".services");
     const links = [...list.querySelectorAll(".key")];
     const title = setupTyping(section.querySelector(".label"));
-    const sound = setupKeySound(section);
+    const sound = setupSounds(section, { load: loadKeySounds, choose: (name, i) => KEY_SOUND[name][i % KEY_SOUND[name].length], volume: KEY_SOUND.volume, sample: "down" });
     const canvas = el("canvas", "key-art");
     canvas.setAttribute("aria-hidden", "true");
     section.prepend(canvas);
@@ -2459,7 +3244,7 @@
       const playing = !audio.paused;
       btn.setAttribute("aria-pressed", String(playing));
       btn.classList.toggle("playing", playing);
-      document.body.classList.toggle("music-on", playing); // the Work section's record spins faster while music plays
+      document.body.classList.toggle("music-on", playing);
       label.textContent = playing ? "Music on" : "Play music";
     };
     audio.addEventListener("play", sync);
@@ -2507,10 +3292,6 @@
     };
     place();
     phone.addEventListener("change", place);
-  }
-
-  function setupWorkFilter() {
-    document.querySelector("[data-clear-filter]").addEventListener("click", () => filterWork(null));
   }
 
   /* ---------- Intro (every page load): a dot swarm spells the name while small pieces build the posters ---------- */
@@ -2972,7 +3753,6 @@
   setupContact();
   setupProjectSheet();
   setupButtonReveal();
-  setupWorkFilter();
   setupBigLinks();
   setupMotionToggle();
   setupOssPreview();
