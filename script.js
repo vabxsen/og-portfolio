@@ -512,9 +512,13 @@
       vec3 below = vec3(1.12) * mix(0.42, 1.0, smoothstep(0.0, 1.1, at.y));
       vec3 light = mix(below, vec3(0.98, 1.0, 1.04), smoothstep(0.1, 0.9, upness)) * (1.0 - min(hid, 0.7));
       light += vec3(0.65, 0.62, 0.58) * max(dot(n, SUN), 0.0) * (1.0 - sun);
-      float glance = 0.018 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+      float glance = 0.004 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
       vec3 c = base * light + sky(reflect(-v, n), 0.1) * glance * (1.0 - min(hid, 0.7));
-      gl_FragColor = vec4(tone(c) + grain(gl_FragCoord.xy), 1.0);
+      // Richer colours and deeper darks; the light colours keep their shade
+      c = tone(c);
+      c = clamp(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.14), 0.0, 1.0);
+      c = mix(c, min(c, c * c * (3.0 - 2.0 * c)), 0.45);
+      gl_FragColor = vec4(c + grain(gl_FragCoord.xy), 1.0);
     }`;
 
   let onWorkFilter = null; // set by renderWork, so a filter can rearrange the shelf
