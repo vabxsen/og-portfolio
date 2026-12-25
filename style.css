@@ -147,7 +147,6 @@ body.is-loading { overflow: hidden; }
 .contact-pill, .contact-arrow { transition: color .3s; }
 .contact-pill:hover, .contact-arrow:hover, .contact-pill:focus-visible, .contact-arrow:focus-visible, .contact-btn:focus-visible .contact-pill, .contact-btn:focus-visible .contact-arrow { color: #fff; }
 
-.right-text { width: 50%; margin-left: auto; padding-left: 16px; color: var(--ink-64); font-size: 24px; line-height: 1; letter-spacing: -0.02em; }
 
 /* Hero: a poster wall, drawn on a 1600 x 1000 sheet. --u is one unit of that sheet, so everything keeps its place and
    proportions at any width. On screens shorter than the sheet the posters move up (--lift), as far as the
@@ -277,18 +276,17 @@ body.is-loading { overflow: hidden; }
 
 /* ============ Projects (work list) ============ */
 .projects { padding: var(--pad) 0 64px; border-radius: 40px; }
-.projects-head { display: flex; justify-content: space-between; padding-right: var(--pad); }
+.projects-head { display: flex; justify-content: space-between; align-items: center; padding-right: var(--pad); }
 .projects-head .label { padding-left: var(--pad); }
-.projects-side { width: 50%; padding-left: 16px; }
-.projects-side .right-text { width: auto; margin: 0; padding: 0; }
+.projects-side { width: 50%; min-width: max-content; padding: 0 60px 0 16px; } /* room for the mute button */
 .projects-head, .shelf-info { position: relative; z-index: 1; pointer-events: none; }
 .projects-head > *, .shelf-info > * { pointer-events: auto; }
-.shelf-filter { display: flex; flex-wrap: wrap; gap: 4px; margin: 20px 0 0 -14px; }
+.shelf-filter { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -14px; }
 .shelf-filter button { padding: 9px 14px; border-radius: 200px; font-size: 20px; line-height: 1; letter-spacing: -0.03em; color: var(--ink-64); transition: background .2s, color .2s; }
 .shelf-filter button[aria-pressed="true"] { background: #000; color: #fff; }
 .shelf-filter span { opacity: .6; font-size: .8em; }
 /* Its mute button sits at the end of the filter row */
-.projects-head .key-sound { top: auto; bottom: -3px; }
+.projects-head .key-sound { top: calc(50% - 22px); }
 .motion-paused .projects-head .key-sound, .projects:has(.is-flat) .key-sound { display: none; }
 
 /* The shelf: the icons are drawn on one canvas behind the whole section, so they can jump past its edges */
@@ -663,7 +661,6 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .nav-right .contact-pill { display: none; }
   .label { font-size: 28px; }
   .thinking { --nav: 66px; }
-  .right-text { width: 100%; padding-left: 0; font-size: 18px; }
   /* Phones: the pop-ups fill the space below the navbar (project card: screenshots on top, words below) */
   .contact-layer { padding: 10px; --env-w: 300px; --env-h: 192px; }
   .ps-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 36% minmax(0, 1fr) auto; gap: 14px; padding: 18px 18px 16px; }
@@ -694,7 +691,7 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .key:nth-of-type(odd) { grid-column: 1; } .key:nth-of-type(even) { grid-column: 2; }
   .key:nth-of-type(n + 3) { grid-row: 2; }
   .key h3 { font-size: 34px; } .key p { margin-top: 8px; }
-  .projects-head { flex-direction: column; gap: 20px; padding: 0 var(--pad); }
+  .projects-head { flex-direction: column; align-items: stretch; gap: 20px; padding: 0 var(--pad); }
   .projects-head .label { padding-left: 0; }
   .journey .label { margin-bottom: 28px; }
   .timeline { gap: 28px; }
@@ -715,9 +712,9 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .projects-head { margin-bottom: 32px; }
   /* Phones: the shelf is taller, with the picked icon behind rows of three or four */
   .projects { padding-bottom: 40px; }
-  .projects-side { width: auto; padding-left: 0; }
-  .projects-head .key-sound { top: -4px; bottom: auto; }
-  .shelf-filter { margin: 16px 0 0 -4px; gap: 2px; }
+  .projects-side { width: auto; min-width: 0; padding: 0; }
+  .projects-head .key-sound { top: -4px; }
+  .shelf-filter { margin-left: -4px; gap: 2px; }
   .shelf-filter button { font-size: 17px; padding: 11px 11px; }
   .shelf { height: 122vw; }
   .is-flat .shelf-icon { width: 72px; height: 72px; } .shelf.is-flat { height: auto; padding: 28px 16px; } .is-flat .shelf-list { gap: 12px; }
