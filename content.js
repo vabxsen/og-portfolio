@@ -235,7 +235,7 @@ const SITE = {
   // in assets/keys, in this order, so to add, remove or reorder keys, remake those with tools/keys.html.
   services: [
     { title: "Web", cat: "web", typed: "web apps" },
-    { title: "Mobile", cat: "mobile", typed: "mobile apps" },
+    { title: "Android", cat: "mobile", typed: "Android apps" },
     { title: "Desktop", cat: "desktop", typed: "desktop apps" },
     { title: "AI", cat: "ai", typed: "AI apps" },
   ],

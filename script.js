@@ -1403,7 +1403,7 @@
       key.style.setProperty("--i", i);
       key.setAttribute("aria-label", `${s.title}: see ${projects.length} project${projects.length === 1 ? "" : "s"}`);
       key.addEventListener("click", () => filterWork(s.cat));
-      key.append(el("h3", "", s.title), el("p", "", projects.map((p) => p.name).join(", ")));
+      key.append(el("h3", "", s.title));
       list.appendChild(key);
     });
   }
@@ -1589,6 +1589,9 @@
     canvas.setAttribute("aria-hidden", "true");
     section.prepend(canvas);
     const g = canvas.getContext("2d", { alpha: false });
+    // An opaque canvas starts out black, so whiten it for anyone who gets here before the keys are drawn
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, canvas.width, canvas.height);
     const phone = window.matchMedia("(max-width: 720px)");
     const calm = () => reduceMotion || motionPaused;
 
@@ -2055,7 +2058,6 @@
     function press(i) {
       if (i === down) return;
       down = i;
-      links.forEach((link, n) => link.classList.toggle("is-down", n === i));
       if (calm()) title.reset();
       else if (i >= 0 && SITE.services[i].typed) title.type(`I build ${SITE.services[i].typed}`);
       start();

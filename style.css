@@ -277,8 +277,6 @@ body.is-loading { overflow: hidden; }
 .key { position: relative; grid-row: 1; grid-column: calc(var(--i) + 1); padding: calc(var(--art) + 12px) 12px 12px; text-align: center; -webkit-tap-highlight-color: transparent; }
 .key:focus-visible { outline-offset: -4px; border-radius: 24px; }
 .key h3 { font-size: clamp(36px, 3.5cqw, 72px); line-height: 1; font-weight: 700; letter-spacing: -0.02em; }
-.key p { max-width: 15em; margin: 12px auto 0; font-size: clamp(16px, 1.35cqw, 24px); line-height: 1.25; letter-spacing: 0; color: var(--ink-64); text-wrap: balance; transition: color .2s; }
-.key.is-down p { color: #000; }
 
 /* ============ Projects (work list) ============ */
 .projects { padding: var(--pad) 0 64px; border-radius: 40px; }
@@ -696,7 +694,7 @@ textarea.chat-field { max-height: 160px; resize: none; }
   .key { padding: calc(var(--art) + 2px) 6px 8px; }
   .key:nth-of-type(odd) { grid-column: 1; } .key:nth-of-type(even) { grid-column: 2; }
   .key:nth-of-type(n + 3) { grid-row: 2; }
-  .key h3 { font-size: 34px; } .key p { margin-top: 8px; }
+  .key h3 { font-size: 34px; }
   .projects-head { flex-direction: column; align-items: stretch; gap: 20px; padding: 0 var(--pad); }
   .projects-head .label { padding-left: 0; }
   .journey .label { margin-bottom: 28px; }
