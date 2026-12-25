@@ -50,39 +50,29 @@
   }
 
   /* ---------- Hero: five projects as posters ---------- */
-  // Each poster is a 500 x 700 drawing: colours, where the words go, and the art itself
+  // Each poster is a 500 x 700 drawing: colours, where the words go (y; size: a smaller name, for a long one), and the project's real logo on a simple pattern.
+  // The logos are the projects' own artwork, copied from their repositories (Scoop's is traced from its PNG)
   const range = (n) => [...Array(n).keys()];
+  const CADEN_PAGE = "M38 29H58V41A4 4 0 0 0 62 45H74V75A4 4 0 0 1 70 79H38A4 4 0 0 1 34 75V33A4 4 0 0 1 38 29Z";
   const POSTER_ART = {
-    // Quarter circles, like ripples from the corner
-    arcs: { bg: "#f7a98b", ink: "#1d1a4b", y: 82, draw: () => range(9)
-      .map((i) => `<circle cx="0" cy="700" r="${520 - i * 56}" fill="${["#ffd9c9", "#ef3b1d", "#1d1a4b", "#ef3b1d"][i % 4]}"/>`).join("") },
-    // A halftone ball: dots on a grid that swell towards the light
-    dots: { bg: "#11122b", ink: "#ffd400", ink2: "#fff", y: 622, draw: () => range(20).flatMap((row) => range(18).map((col) => {
-      const x = 14 + col * 28 + (row % 2 ? 14 : 0);
-      const y = 14 + row * 28;
-      const lit = Math.hypot(x - 250, y - 280) < 205;
-      const light = Math.min(1, Math.max(0, ((x - 250) * 0.55 - (y - 280) * 0.8 + 230) / 400));
-      return `<circle cx="${x}" cy="${y}" r="${lit ? (13.6 * light ** 0.7).toFixed(1) : 1.6}" fill="${lit ? "#ffd400" : "#3b3d63"}"/>`;
-    })).join("") },
-    // The project's first letter, too big for the paper
-    letter: { bg: "#f6b3cf", ink: "#0a6b3d", y: 82, draw: (p) => `<text class="poster-letter" x="-34" y="575" fill="#0a6b3d">${p.name[0].toLowerCase()}</text>` },
-    // Leaves on a 5 x 5 grid, turning every other square
-    petals: { bg: "#0d4a36", ink: "#f4f0e2", y: 602, draw: () => range(25).map((i) => {
-      const col = i % 5;
-      const row = Math.floor(i / 5);
-      const [x, y] = [col * 100, row * 100];
-      const fill = ["#f3b7d0", "#f4f0e2", "#ff6a2b", "#9ad0a0"][(row * 3 + col * 2 + ((row * col) % 3)) % 4];
-      return (row + col) % 2
-        ? `<path d="M${x} ${y}A100 100 0 0 1 ${x + 100} ${y + 100}A100 100 0 0 1 ${x} ${y}" fill="${fill}"/>`
-        : `<path d="M${x + 100} ${y}A100 100 0 0 1 ${x} ${y + 100}A100 100 0 0 1 ${x + 100} ${y}" fill="${fill}"/>`;
-    }).join("") },
-    // Lines that climb and spread
-    stripes: { bg: "#1f49ff", ink: "#fff", y: 82, draw: () => range(7).map((i) => {
-      const left = 700 - i * 52;
-      const right = 470 - i * 52 - i * i * 2.2;
-      const thick = 30 - i * 1.9;
-      return `<path d="M-60 ${left}L560 ${right}V${right + thick}L-60 ${left + thick}Z" fill="${i % 4 === 1 ? "#ff4fa0" : "#fff"}"/>`;
-    }).join("") },
+    // The bird in front of a sun
+    "Scoop": { bg: "#f7a98b", ink: "#1f1e20", y: 82, draw: () => `${[["#ffc4ad", 306], ["#ef3b1d", 258], ["#ffe6da", 210]].map(([fill, r]) => `<circle cx="250" cy="446" r="${r}" fill="${fill}"/>`).join("")}
+      <path transform="translate(250 446) scale(.63) translate(-514 -514)" fill="#1f1e20" fill-rule="evenodd" d="M561.0 348.2L554.8 349.6L551.5 351.6L549.0 354.0L546.1 358.8L545.0 365.0L546.1 371.0L550.0 376.8L553.0 379.2L557.2 381.2L563.0 381.8L566.2 381.2L571.0 378.9L575.7 374.5L578.2 369.0L578.5 363.0L577.9 360.0L575.9 355.8L572.2 351.8L567.5 349.1ZM518.5 258.2L497.2 259.5L484.0 261.5L472.2 264.1L448.8 271.3L427.0 280.8L406.5 292.5L389.5 304.5L373.0 318.5L354.3 337.5L337.6 358.5L325.8 376.5L314.1 398.2L304.6 421.0L297.6 443.2L292.3 467.0L290.3 480.5L288.0 509.8L288.0 526.8L290.3 553.5L294.8 578.0L301.8 602.5L309.1 621.5L318.6 641.2L325.8 654.0L333.1 665.2L342.5 678.2L352.0 689.7L361.1 699.4L378.0 715.2L396.2 729.4L407.5 736.9L420.2 744.2L439.5 753.4L459.2 760.7L478.0 765.5L497.8 768.5L510.0 769.5L524.0 769.8L546.5 768.0L562.0 765.2L571.2 762.9L586.5 758.2L603.8 751.2L622.2 741.7L640.2 730.2L656.2 717.7L673.2 701.7L689.5 683.0L701.7 666.0L713.3 646.5L722.9 626.2L727.4 614.5L732.4 598.8L736.7 579.8L739.2 561.5L739.8 542.2L739.2 532.2L737.5 521.0L734.7 511.5L732.0 508.3L729.5 507.1L726.5 506.5L723.2 507.6L721.6 508.6L718.6 512.8L716.8 517.2L713.7 530.2L711.2 537.8L706.4 549.2L701.7 558.5L692.2 573.8L680.5 588.0L665.5 602.0L659.0 606.9L648.0 613.9L638.5 618.7L627.5 623.2L619.5 625.7L609.0 628.0L596.0 629.2L579.0 629.0L569.0 627.7L560.8 625.9L553.0 623.4L537.5 616.4L526.0 609.2L514.8 600.0L503.3 587.5L496.1 577.8L488.9 565.5L482.1 550.2L477.1 535.8L472.5 517.2L470.0 502.8L468.2 482.5L467.8 465.0L468.2 453.5L470.3 432.2L474.8 408.0L479.3 391.8L484.3 378.0L489.1 367.8L496.1 355.5L503.8 345.2L514.0 335.3L524.5 328.1L536.5 322.8L548.8 320.2L562.8 320.8L570.5 322.8L576.5 325.3L584.5 330.3L589.8 334.8L597.2 343.8L601.9 352.8L604.4 360.0L605.8 369.0L606.0 376.2L604.2 386.0L593.6 409.5L591.3 416.0L589.0 427.0L588.5 431.5L588.5 443.2L589.0 448.5L591.3 459.5L593.6 466.8L598.3 477.8L605.6 490.2L615.1 503.8L628.2 520.8L639.9 538.5L647.2 552.0L651.7 562.8L652.8 567.0L655.9 572.9L656.2 569.0L654.2 559.2L649.2 544.5L644.4 533.5L634.9 516.5L612.3 482.2L607.6 473.2L603.1 462.5L600.3 452.0L599.2 441.8L599.2 434.5L600.5 424.0L605.2 410.0L612.3 396.8L621.5 384.8L633.8 372.8L646.5 363.6L659.5 356.4L677.8 349.3L703.0 343.5L706.2 341.2L707.5 338.0L707.4 336.5L705.9 333.1L702.8 330.5L697.2 327.8L676.5 321.1L647.8 314.7L645.2 312.8L639.7 306.0L633.0 299.2L622.5 290.3L608.2 280.8L589.2 271.3L575.5 266.3L557.8 261.8L539.0 259.0Z"/>` },
+    // The fox in front of rays
+    "WindFox Studio": { bg: "#0d4a36", ink: "#fff", y: 622, size: 58, draw: () => `${range(12).map((i) => {
+      const [from, to] = [i * 30, i * 30 + 15].map((deg) => `${(250 + 640 * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${(286 + 640 * Math.sin(deg * Math.PI / 180)).toFixed(1)}`);
+      return `<path d="M250 286L${from}L${to}Z" fill="#125a43"/>`;
+    }).join("")}
+      <g transform="translate(250 286) scale(.5) translate(-512 -522)"><defs><linearGradient id="fox-earL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F76707"/><stop offset="1" stop-color="#C2410C"/></linearGradient><linearGradient id="fox-earR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF922B"/><stop offset="1" stop-color="#E8590C"/></linearGradient><linearGradient id="fox-innerEar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE8CC"/><stop offset="1" stop-color="#FFC078"/></linearGradient><linearGradient id="fox-faceL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F76707"/><stop offset="1" stop-color="#D9480F"/></linearGradient><linearGradient id="fox-faceR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA94D"/><stop offset="1" stop-color="#F76707"/></linearGradient><linearGradient id="fox-brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC078"/><stop offset="1" stop-color="#FF922B"/></linearGradient><linearGradient id="fox-cheekL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E6"/><stop offset="1" stop-color="#FFE3C2"/></linearGradient><linearGradient id="fox-cheekR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF0DC"/></linearGradient></defs><path d="M140 110 L421 335 L512 300 L603 335 L884 110 L904 470 L512 935 L120 470 Z" fill="#E8590C"/><polygon points="140,110 440,350 120,470" fill="url(#fox-earL)"/><polygon points="884,110 584,350 904,470" fill="url(#fox-earR)"/><polygon points="175,175 372,338 160,415" fill="url(#fox-innerEar)"/><polygon points="849,175 652,338 864,415" fill="url(#fox-innerEar)"/><polygon points="120,450 512,300 512,935" fill="url(#fox-faceL)"/><polygon points="904,450 512,300 512,935" fill="url(#fox-faceR)"/><polygon points="512,300 446,420 512,560 578,420" fill="url(#fox-brow)"/><polygon points="120,450 370,640 512,935" fill="url(#fox-cheekL)"/><polygon points="904,450 654,640 512,935" fill="url(#fox-cheekR)"/><polygon points="300,500 420,540 330,572" fill="#1F1A17"/><polygon points="724,500 604,540 694,572" fill="#1F1A17"/><polygon points="448,845 576,845 512,935" fill="#1F1A17"/><polygon points="474,853 516,853 498,872" fill="#FFFFFF" opacity="0.35"/></g>` },
+    // The curled g, as big as the paper allows
+    "Gecko AI": { bg: "#f6b3cf", ink: "#0a6b3d", y: 82, draw: () => `<path transform="translate(250 422) scale(.65) translate(-624 -631)" fill="#0a6b3d" fill-rule="evenodd" d="M819,248 C825,247 829,254 835,262 L894,333 Q899,339 891,347 L854,383 C832,405 824,433 824,474 C824,548 785,590 724,621 C681,644 616,675 588,716 C561,754 561,796 590,827 C627,868 694,879 746,857 C785,841 816,806 816,768 C816,721 780,678 740,650 C822,663 876,711 893,769 C918,854 876,927 810,970 C741,1017 639,1015 555,990 C471,965 407,909 390,835 C373,766 388,704 432,661 Q441,653 432,643 C381,604 353,547 353,482 C351,388 399,312 478,276 C545,245 605,249 657,257 C696,263 721,275 751,268 C776,263 803,253 819,248 Z M703,475 C703,545 648,598 581,598 C512,598 461,547 461,477 C461,406 513,352 582,352 C650,352 703,405 703,475 Z"/>` },
+    // The ribbon Z over a dotted page
+    "Zenode": { bg: "#0b0b0f", ink: "#fb923c", ink2: "#fff", y: 622, draw: () => `${range(20).flatMap((row) => range(18).map((col) => `<circle cx="${14 + col * 28 + (row % 2 ? 14 : 0)}" cy="${14 + row * 28}" r="1.6" fill="#44444f"/>`)).join("")}
+      <g transform="translate(250 286) scale(10) translate(-32 -32)"><path d="M38 24H48L26 40H16Z" fill="#c2410c"/><path d="M18 16H46A2 2 0 0 1 48 18V22A2 2 0 0 1 46 24H18A2 2 0 0 1 16 22V18A2 2 0 0 1 18 16ZM18 40H46A2 2 0 0 1 48 42V46A2 2 0 0 1 46 48H18A2 2 0 0 1 16 46V42A2 2 0 0 1 18 40Z" fill="#fb923c"/></g>` },
+    // The folded page on top of a fan of other pages
+    "Caden": { bg: "#1f49ff", ink: "#fff", y: 82, draw: () => `<g transform="translate(250 428) scale(8) translate(-54 -54)">${[["#3a60ff", 24], ["#5a7bff", 12]].map(([fill, turn]) => `<path transform="rotate(${turn} 54 54)" d="${CADEN_PAGE}" fill="${fill}"/>`).join("")}
+      <path d="M38 29H60L74 43V75A4 4 0 0 1 70 79H38A4 4 0 0 1 34 75V33A4 4 0 0 1 38 29Z" fill="#1f49ff" stroke="#1f49ff" stroke-width="1.6"/>
+      <path d="${CADEN_PAGE}M62.485 51.515A12 12 0 1 0 62.485 68.485L58.243 64.243A6 6 0 1 1 58.243 55.757Z" fill="#fff" fill-rule="evenodd"/><path d="M60 29L74 43H62A2 2 0 0 1 60 41Z" fill="#ff7a59"/></g>` },
   };
 
   function posterText(className, y, fill, text) {
@@ -94,16 +84,18 @@
 
   function renderPosters() {
     const list = document.querySelector("[data-posters]");
-    SITE.posters.forEach(({ project, art }) => {
+    SITE.posters.forEach((project) => {
       const index = SITE.projects.findIndex((p) => p.name === project);
-      const look = POSTER_ART[art];
-      if (index < 0 || !look) return; // a misspelt name or art: leave that poster out
+      const look = POSTER_ART[project];
+      if (index < 0 || !look) return; // a misspelt name, or no artwork: leave that poster out
       const p = SITE.projects[index];
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", "0 0 500 700");
       svg.setAttribute("aria-hidden", "true");
       svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw(p)}`;
-      svg.append(posterText("poster-name", look.y, look.ink, p.name), posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
+      const name = posterText("poster-name", look.y, look.ink, p.name);
+      if (look.size) name.style.fontSize = `${look.size}px`;
+      svg.append(name, posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
       const btn = openProjectButton("", index, "poster");
       btn.setAttribute("aria-label", `${p.name}: ${p.tagline} Open project`);
       btn.appendChild(svg);

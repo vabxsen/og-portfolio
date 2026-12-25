@@ -30,15 +30,9 @@ const SITE = {
     { count: "ai", label: "AI projects" },
   ],
 
-  // The hero's five posters, left to right. project: a name from `projects` below (its name and tagline are printed on
-  // the poster, and clicking opens its card). art: "arcs" | "dots" | "letter" | "petals" | "stripes".
-  posters: [
-    { project: "Scoop", art: "arcs" },
-    { project: "Zenode", art: "dots" },
-    { project: "Gecko AI", art: "letter" },
-    { project: "Kimi", art: "petals" },
-    { project: "PricePilot", art: "stripes" },
-  ],
+  // The hero's five posters, left to right: names from `projects` below. The name and tagline are printed on the poster,
+  // and clicking opens the project's card. Each needs its artwork in POSTER_ART (script.js).
+  posters: ["Scoop", "WindFox Studio", "Gecko AI", "Zenode", "Caden"],
 
   // Used by the hero posters, the Work list and the project detail pop-up.
   // cover: card visual — kind "phone" | "browser" | "icon"; omit for a styled text card.

@@ -180,7 +180,6 @@ body.is-loading { overflow: hidden; }
 .poster:hover svg, .poster:focus-visible svg { transform: translateY(-10px) rotate(-1deg); }
 .poster-name { font-size: 66px; } .poster-tagline { font-size: 27px; }
 .poster-name, .poster-tagline { font-family: "Archivo", var(--font); font-weight: 800; letter-spacing: -0.03em; }
-.poster-letter { font-family: "Archivo Expanded", "Archivo", var(--font); font-size: 620px; font-weight: 900; letter-spacing: -0.06em; }
 /* While the hero's name is on screen it has its own links, so the navbar waits above the page, unless a pop-up is open.
    Pause motion and Play music appear once there is something moving to pause */
 .navbar { transition: transform .35s cubic-bezier(.22, 1, .36, 1), visibility .35s; }
