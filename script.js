@@ -2004,7 +2004,11 @@
       });
     }
 
+    // The pieces can still be on their way when the section is reached. Nothing moves until they're here, then fit() starts it
+    const built = () => boards.length > 0 && boards.every((b) => b.keys);
+
     function frame(now) {
+      if (!built()) { raf = 0; return; }
       const passed = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       if (calm()) settle();
@@ -2022,7 +2026,7 @@
       raf = visible && !calm() && !still() ? requestAnimationFrame(frame) : 0;
     }
     function start() {
-      if (raf || !boards.length) return;
+      if (raf || !built()) return;
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
