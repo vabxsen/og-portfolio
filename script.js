@@ -1485,20 +1485,39 @@
     return sounds;
   }
 
+  // One sound engine for every section. Starting it can hold the page up for a tenth of a second, so that happens while
+  // the page loads, behind the black start, and not on the visitor's first click. It sleeps until they click something
+  const engine = { audio: null, out: null, allowed: false, awake: new Set() }; // awake: the sections on screen
+  function startEngine() {
+    if (engine.audio) return true;
+    try { engine.audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); } catch { return false; }
+    engine.out = engine.audio.createDynamicsCompressor(); // keeps the loudest peaks in check
+    engine.out.threshold.value = -3;
+    engine.out.ratio.value = 12;
+    engine.out.attack.value = 0.001;
+    engine.out.connect(engine.audio.destination);
+    engine.audio.suspend().catch(() => {});
+    return true;
+  }
+  // Call this from a click, tap or key press. What's played before the engine is up starts with it, a moment later
+  function wakeEngine() {
+    engine.allowed = true;
+    engine.audio.resume().then(settleEngine, () => { engine.allowed = false; });
+  }
+  function settleEngine() {
+    if (engine.allowed) (engine.awake.size ? engine.audio.resume() : engine.audio.suspend()).catch(() => {});
+  }
+
   /**
    * Sound effects for one section, with its mute button.
    * @param {Element} home where the button goes
    * @param {{ load: () => Promise<Object<string, AudioBuffer>>, choose: (name: string, i: number) => string, volume: Object<string, number>, sample: string }} kit
    */
   function setupSounds(home, kit) {
-    const Audio_ = window.AudioContext || window.webkitAudioContext;
     const silent = { load() {}, play() {}, rest() {} };
-    if (!Audio_ || !window.OfflineAudioContext) return silent;
-    let audio = null;
-    let out = null;
+    if (!(window.AudioContext || window.webkitAudioContext) || !window.OfflineAudioContext) return silent;
+    if (soundOn) startEngine();
     let sounds = {};
-    let away = true; // the section is off screen
-    let allowed = false;
     let missed = null; // a press made before the browser allowed sound
 
     const button = el("button", "key-sound");
@@ -1515,41 +1534,28 @@
 
     function play(name, i = 0, loud = 1, pitch = 1) {
       if (!soundOn) return;
-      if (!audio) { missed = { name, i, at: performance.now() }; return; }
+      if (!engine.allowed) { missed = { name, i, at: performance.now() }; return; }
       const buffer = sounds[kit.choose(name, i)];
       if (!buffer) return;
-      const source = audio.createBufferSource();
-      const gain = audio.createGain();
+      const source = engine.audio.createBufferSource();
+      const gain = engine.audio.createGain();
       source.buffer = buffer;
       source.playbackRate.value = pitch * (1 + (Math.random() - 0.5) * (kit.vary ?? 0.03)); // no two key presses alike
       gain.gain.value = kit.volume[name] * loud;
-      source.connect(gain).connect(out);
+      source.connect(gain).connect(engine.out);
       source.start();
     }
 
     // Browsers keep a page silent until the visitor clicks, taps or presses a key
     function unlock(e) {
       if (!soundOn || (e.type === "pointerdown" && e.pointerType !== "mouse")) return; // a finger only counts once it lifts
-      if (!audio) {
-        try { audio = new Audio_({ latencyHint: "interactive" }); } catch { return; }
-        out = audio.createDynamicsCompressor(); // keeps the loudest peaks in check
-        out.threshold.value = -3;
-        out.ratio.value = 12;
-        out.attack.value = 0.001;
-        out.connect(audio.destination);
-        if (e.type === "pointerup" && missed && missed.name === "down" && performance.now() - missed.at < 600) play("down", missed.i);
-        missed = null;
-      }
-      if (audio.state === "running") { // some browsers start it right away
-        allowed = true;
-        if (away) audio.suspend().catch(() => {});
-        return;
-      }
-      if (allowed && away) return;
-      audio.resume().then(() => {
-        allowed = true;
-        if (away) audio.suspend();
-      }).catch(() => { /* still not allowed: stay silent */ });
+      if (!engine.allowed) {
+        if (navigator.userActivation && !navigator.userActivation.isActive) return; // Escape, say, doesn't count
+        if (!startEngine()) return;
+        wakeEngine();
+      } else if (engine.awake.size && engine.audio.state !== "running") settleEngine(); // a phone call can stop it
+      if (e.type === "pointerup" && missed && missed.name === "down" && performance.now() - missed.at < 600) play("down", missed.i);
+      missed = null;
     }
     ["pointerdown", "pointerup", "keydown"].forEach((type) => document.addEventListener(type, unlock, { capture: true, passive: true }));
 
@@ -1557,15 +1563,16 @@
       soundOn = !soundOn;
       writeStore(KEY_SOUND_KEY, soundOn ? "on" : "off");
       soundButtons.forEach((update) => update());
-      if (soundOn) { unlock(e); play(kit.sample); } // so they hear what they turned on
+      if (soundOn && startEngine()) { wakeEngine(); play(kit.sample); } // so they hear what they turned on
     });
 
     return {
       load() { kit.load().then((loaded) => { sounds = loaded; }, () => { /* no sounds: it stays silent */ }); },
       play,
       rest(gone) { // the audio engine sleeps while the section is off screen
-        away = gone;
-        if (allowed) (away ? audio.suspend() : audio.resume()).catch(() => {});
+        if (gone) engine.awake.delete(home);
+        else engine.awake.add(home);
+        settleEngine();
       },
     };
   }
