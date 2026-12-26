@@ -45,9 +45,10 @@ It stays closed until these are done once:
    - **Repository permissions → Contents:** Read and write. Leave everything else at No access
    - **Where can this GitHub App be installed?** Only on this account
 2. Create it, copy its **Client ID**, and press **Generate a new client secret**.
-3. In the app's menu, choose **Install App → Only select repositories → og-portfolio**.
-4. On Vercel, open the project's **Settings → Environment Variables** and add both for **Production**: `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. They belong only there, never in this public repository.
-5. Redeploy the site, then open `/admin/` and sign in.
+3. Under **Private keys**, press **Generate a private key**: GitHub wants one before it installs an app. The site doesn't use it, so delete the file it downloads.
+4. In the app's menu, choose **Install App → Only select repositories → og-portfolio**.
+5. On Vercel, open the project's **Settings → Environment Variables** and add both for **Production**: `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. They belong only there, never in this public repository.
+6. Redeploy the site, then open `/admin/` and sign in.
 
 To shut the edit page again, delete those two variables and redeploy. A new client secret signs everyone out.
 

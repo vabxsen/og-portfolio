@@ -11,7 +11,7 @@
     projects: { title: "Projects", keys: ["projects", "github"], look: "#work", note: "Drag to change the order on your site. The eye hides a project without deleting it." },
     hero: { title: "Hero posters", keys: ["posters"], look: "", note: "The five projects at the top of your site, left to right." },
     toolkit: { title: "Toolkit", keys: ["tools"], look: "#skills", note: "The big moving words. The small number is how many of your projects use each one." },
-    numbers: { title: "Numbers", keys: ["stats"], look: "#about", note: "The big circles under “Always building”. They count themselves, unless you pick your own number." },
+    numbers: { title: "Numbers", keys: ["stats"], look: "#about", note: "The big circles under “Always building”. They count themselves. Type over one to set your own, or clear it to count again." },
     journey: { title: "Journey", keys: ["journey", "journeyEnd"], look: "#journey", note: "Your timeline, oldest first. The black card always comes last." },
     links: { title: "Links", keys: ["bigLinks"], look: "#links", note: "The big moving links near the bottom of your site." },
     contact: { title: "Contact", keys: ["email", "chat", "copyright"], look: "#links", note: "Your email address, and what the Let’s Talk chat says. {name} becomes the visitor’s name, {email} your address." },
@@ -388,15 +388,35 @@
       const counts = { projects: "All projects", tools: "Tools in the toolkit", ...Object.fromEntries(Object.entries(FORMAT.KINDS).map(([cat, name]) => [cat, `${name} projects`])), own: "My own number" };
       const shown = work.projects.filter((p) => !p.hidden);
       const count = (s) => ({ projects: shown.length, tools: work.tools.length })[s.count] ?? shown.filter((p) => p.cats.includes(s.count)).length;
-      const list = h("ul", { class: "rows", "data-sort": true }, work.stats.map((s, i) => h("li", { class: "row number", "data-i": i, "data-at": `stats.${i}` },
-        grip(s.label),
-        s.value === undefined ? h("b", { class: "big" }, String(count(s))) : field({ label: "The number", plain: true, value: s.value, at: `stats.${i}.value`, max: 6, set: (v) => { s.value = v; } }),
-        field({ label: "The word under it", plain: true, value: s.label, at: `stats.${i}.label`, max: 24, set: (v) => { s.label = v; } }),
-        picker("What it counts", s.value === undefined ? s.count : "own", counts, (v) => {
-          if (v === "own") { s.value = String(s.value ?? count(s)); delete s.count; } else { s.count = v; delete s.value; }
+      const row = (s, i) => {
+        // What it goes back to when its own number is cleared: what it counted before, or what the word under it sounds like
+        let counted = s.count || ["tools", ...Object.keys(FORMAT.KINDS)].find((what) => new RegExp(`\\b${what}\\b`, "i").test(s.label)) || "projects";
+        const own = (v) => { s.value = v; delete s.count; };
+        const picks = picker("What it counts", s.value === undefined ? s.count : "own", counts, (v) => {
+          if (v === "own") own(String(count(s))); else { s.count = v; delete s.value; }
           draw();
-        }, `stats.${i}.count`),
-        iconButton("bin", `Remove ${s.label}`, () => { work.stats.splice(i, 1); touch(); draw(); }))));
+          if (v === "own") document.querySelector(`[data-at="stats.${i}.value"] input`).select();
+        }, `stats.${i}.count`);
+        const number = field({ label: `The number for ${s.label || "this circle"}`, plain: true, value: s.value ?? String(count(s)), at: `stats.${i}.value`, max: 6, set: (v) => {
+          if (s.count) counted = s.count;
+          own(v);
+          picks.firstChild.value = "own";
+        } });
+        const input = number.querySelector("input");
+        input.addEventListener("focus", () => input.select());
+        input.addEventListener("blur", () => {
+          if (input.value.trim()) return;
+          s.count = counted;
+          delete s.value;
+          input.value = count(s);
+          picks.firstChild.value = counted;
+          touch();
+        });
+        return h("li", { class: "row number", "data-i": i, "data-at": `stats.${i}` }, grip(s.label), number,
+          field({ label: "The word under it", plain: true, value: s.label, at: `stats.${i}.label`, max: 24, set: (v) => { s.label = v; } }), picks,
+          iconButton("bin", `Remove ${s.label}`, () => { work.stats.splice(i, 1); touch(); draw(); }));
+      };
+      const list = h("ul", { class: "rows", "data-sort": true }, work.stats.map(row));
       sortable(list, (from, to) => { move(work.stats, from, to); touch(); draw(); });
       box.append(list, button("light add", "Add a number", () => { work.stats.push({ count: "projects", label: "" }); touch(); draw(); }, "plus"));
     },
