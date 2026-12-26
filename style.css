@@ -185,10 +185,13 @@ body.is-loading { overflow: hidden; }
 .poster { display: block; width: 100%; }
 .poster:focus-visible { border-radius: 0; }
 /* The hover move is on the drawing, not the button, so it never fights the intro's animation of the button */
-.poster svg { display: block; width: 100%; height: auto; box-shadow: 0 .0625rem .125rem rgba(0, 0, 0, .2), 0 calc(18 * var(--u)) calc(34 * var(--u)) calc(-12 * var(--u)) rgba(0, 0, 0, .33); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
+.poster svg { display: block; width: 100%; height: auto; box-shadow: 0 .0625rem .125rem rgba(0, 0, 0, .2), 0 calc(18 * var(--u)) calc(34 * var(--u)) calc(-12 * var(--u)) rgba(0, 0, 0, .33); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), box-shadow .3s; }
 /* As the intro's pieces close up, only the shadow behind them shows */
 .is-shadow .poster svg > * { visibility: hidden; }
 .poster:hover svg, .poster:focus-visible svg { transform: translateY(-.625rem) rotate(-1deg); }
+/* While a poster is away, open as a project's page */
+.poster.is-out svg { transform: none; box-shadow: 0 0 0 transparent; transition: box-shadow .3s; }
+.poster.is-out svg > *, .ps-poster.is-out { visibility: hidden; }
 /* Words inside a drawing are in the drawing's own units, so px: it grows as a whole */
 .poster-name { font-size: 66px; } .poster-tagline { font-size: 27px; }
 .poster-letter { font: 900 470px "Archivo Expanded", sans-serif; } .icon-letter { font: 900 76px "Archivo Expanded", sans-serif; }
@@ -606,6 +609,31 @@ body.is-loading { overflow: hidden; }
 .ps-next { padding: .75rem 1.25rem; border-radius: 12.5rem; background: #000; color: #fff; font-size: 1.125rem; letter-spacing: -0.01em; transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
 .ps-next:hover { transform: translateX(.25rem); }
 .project-sheet .close-btn { position: absolute; top: 1.375rem; right: 1.5rem; z-index: 3; float: none; }
+/* Opened from the wall of posters: the page fills the window in the poster's colours (--sheet, --title, --line) and the
+   poster itself is the first picture. .ps-flyer is the copy that flies between the wall and the page, .ps-flood the colour
+   that spreads behind it */
+.project-layer.is-poster { padding: 0; }
+.project-layer.is-poster::before { background: #000; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.is-poster .project-sheet { width: 100%; height: 100%; border-radius: inherit; }
+.is-poster .ps-body { max-width: 80rem; margin: 0 auto; padding: 1.625rem 2.5rem 1.75rem; }
+.is-poster .project-sheet h2 { color: var(--title); } .is-poster .ps-tagline { color: var(--line); }
+.is-poster .ps-chip { background: rgba(0, 0, 0, .08); }
+.is-poster .ps-media { border-radius: 0; background: none; }
+.is-poster .ps-gallery { padding: .75rem 1.25rem 2rem; }
+.ps-poster { width: min(100cqw - 2.5rem, (100cqh - 2.75rem) * 5 / 7); aspect-ratio: 5 / 7; box-shadow: 0 .0625rem .125rem rgba(0, 0, 0, .2), 0 1rem 1.75rem -.75rem rgba(0, 0, 0, .33); }
+.ps-poster svg { display: block; width: 100%; height: 100%; }
+.is-poster .ps-gallery .frame-phone, .is-poster .ps-gallery .frame-wide { height: calc(100cqh - 2.75rem); }
+.ps-flood { position: absolute; inset: 0; border-radius: inherit; background: var(--sheet); transform-origin: 0 0; will-change: transform; }
+.project-sheet.is-bare { background: none; }
+.ps-flyer { position: absolute; z-index: 2; pointer-events: none; will-change: transform; }
+.is-dark { color: #fff; }
+.is-dark .ps-chip { background: rgba(255, 255, 255, .16); }
+.is-dark .ps-count, .is-dark .ps-stack-label { color: rgba(255, 255, 255, .8); }
+.is-dark .ps-features li { color: rgba(255, 255, 255, .88); }
+.is-dark .ps-info, .is-dark .ps-gallery { scrollbar-color: rgba(255, 255, 255, .4) transparent; }
+.is-dark .ps-btn { border-color: #fff; }
+.is-dark .ps-btn:hover, .is-dark .ps-btn-dark, .is-dark .ps-next { background: #fff; color: #000; }
+.is-dark .ps-btn-dark:hover { background: #000; color: #fff; }
 .close-btn { position: sticky; top: 0; float: right; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--red); color: #000; font-size: 1.125rem; }
 /* ============ Contact chat ============ */
 /* Who you're talking to, then the conversation (it scrolls), then the answer bar pinned at the bottom */
@@ -729,6 +757,10 @@ textarea.chat-field { max-height: 10rem; resize: none; }
   .ps-info { grid-row: 3; grid-column: 1; }
   .ps-gallery { gap: .75rem; padding: .75rem; } .ps-gallery .frame-phone, .ps-gallery .frame-wide { height: calc(100cqh - 1.5rem); }
   .ps-gallery .frame-browser { width: min(100cqw - 1.5rem, (100cqh - 1.5rem) * 16 / 11); }
+  .is-poster .ps-body { grid-template-rows: auto 46% minmax(0, 1fr) auto; padding: 1.125rem 1.125rem 1rem; }
+  .is-poster .ps-gallery { padding: .5rem 1.25rem 1.75rem; }
+  .ps-poster { width: min(100cqw - 2.5rem, (100cqh - 2.25rem) * 5 / 7); }
+  .is-poster .ps-gallery .frame-phone, .is-poster .ps-gallery .frame-wide { height: calc(100cqh - 2.25rem); }
   .project-sheet h2 { font-size: min(12cqw, 3.5rem); } .ps-tagline { font-size: 1.5rem; }
   .ps-summary { font-size: 1.0625rem; } .ps-btn, .ps-next { font-size: 1rem; }
   /* Phones: badge centred on the cards' edge, with room left above the intro text */

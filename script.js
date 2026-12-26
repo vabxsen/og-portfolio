@@ -67,23 +67,28 @@
     return node;
   }
 
+  function posterDrawing(index) {
+    const p = SITE.projects[index];
+    const look = ART.poster(p, index);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 500 700");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw()}`;
+    const name = posterText("poster-name", look.y, look.ink, p.name);
+    if (look.size) name.style.fontSize = `${look.size}px`;
+    svg.append(name, posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
+    return svg;
+  }
+
   function renderPosters() {
     const list = document.querySelector("[data-posters]");
     SITE.posters.forEach((project) => {
       const index = SITE.projects.findIndex((p) => p.name === project);
       if (index < 0) return; // a misspelt name, or a hidden project: leave that poster out
       const p = SITE.projects[index];
-      const look = ART.poster(p, index);
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 500 700");
-      svg.setAttribute("aria-hidden", "true");
-      svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw()}`;
-      const name = posterText("poster-name", look.y, look.ink, p.name);
-      if (look.size) name.style.fontSize = `${look.size}px`;
-      svg.append(name, posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
       const btn = openProjectButton("", index, "poster");
       btn.setAttribute("aria-label", `${p.name}: ${p.tagline} Open project`);
-      btn.appendChild(svg);
+      btn.appendChild(posterDrawing(index));
       const item = el("li");
       item.appendChild(btn);
       list.appendChild(item);
@@ -3048,19 +3053,23 @@
   /* ---------- Project detail sheet ---------- */
   const SHEET_COLORS = ["#0088cc", "#ffade4", "#25a750", "#fff570", "#ab6349", "#ffa970"];
 
-  /** Screenshots that scroll sideways, or the dotted initial when a project has none. */
-  function projectMedia(p) {
+  /** Screenshots that scroll sideways, or the dotted initial when a project has none. `poster` hangs in front of them. */
+  function projectMedia(p, poster) {
     const media = el("div", "ps-media");
-    if (!p.gallery || !p.gallery.length) {
+    const shots = (p.gallery || []).filter((shot) => !poster || shot.kind !== "icon"); // the poster already shows the logo
+    if (!shots.length && !poster) {
       const letter = el("span", "ps-initial", p.name[0]);
       letter.setAttribute("aria-hidden", "true");
       media.appendChild(letter);
       return media;
     }
     const gallery = el("div", "ps-gallery");
-    gallery.tabIndex = 0;
-    gallery.setAttribute("aria-label", `${p.name} screenshots, scroll sideways`);
-    p.gallery.forEach((shot, i) => {
+    if (shots.length) {
+      gallery.tabIndex = 0;
+      gallery.setAttribute("aria-label", `${p.name} screenshots, scroll sideways`);
+    }
+    if (poster) gallery.appendChild(poster);
+    shots.forEach((shot, i) => {
       const f = framedShot(shot, `${p.name} screenshot ${i + 1}`);
       if (shot.wide) f.classList.add("frame-wide");
       gallery.appendChild(f);
@@ -3070,7 +3079,7 @@
   }
 
   /** Fill the sheet with one project's details; returns the parts to stagger in. */
-  function renderProjectBody(body, index) {
+  function renderProjectBody(body, index, poster) {
     const p = SITE.projects[index];
     const total = String(SITE.projects.length).padStart(2, "0");
     body.replaceChildren();
@@ -3110,9 +3119,116 @@
     nextBtn.dataset.nextProject = String(next);
     foot.appendChild(nextBtn);
 
-    const media = projectMedia(p);
+    const media = projectMedia(p, poster);
     body.append(top, info, media, foot);
     return [...parts, stack, media, foot];
+  }
+
+  /* ---------- Hero posters open into their project: the poster flies onto the page while its colour floods the window ---------- */
+  const POSTER_OPEN_S = 0.95;
+  const POSTER_CLOSE_S = 0.75;
+  /** Sets off at once and settles slowly, like a spring that never overshoots. */
+  const settle = (t) => (1 - (1 + 9 * t) * Math.exp(-9 * t)) / (1 - 10 * Math.exp(-9));
+
+  /**
+   * The poster on its way between the wall (p = 0) and the page (p = 1). It is a copy, so the real two only have to hide.
+   * @param {HTMLElement} btn the poster on the wall
+   * @param {HTMLElement} picture the same poster on the page
+   */
+  function posterFlight(layer, sheet, btn, picture) {
+    const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
+    const turned = (node) => { const m = new DOMMatrix(getComputedStyle(node).transform); return { by: Math.atan2(m.b, m.a), size: Math.hypot(m.a, m.b) }; };
+    const item = btn.parentElement;
+    const drawing = btn.querySelector("svg");
+    // On the wall it can be turned: a little under the cursor, and more while the posters gather into their pile
+    const [pile, hover] = [turned(item), turned(drawing)];
+    const turn = pile.by + hover.by;
+    const [w, h] = [btn.offsetWidth * pile.size * hover.size, btn.offsetHeight * pile.size * hover.size];
+    const [x, y] = middle(drawing.getBoundingClientRect());
+    const page = sheet.getBoundingClientRect();
+    const box = picture.getBoundingClientRect();
+    const slid = picture.parentElement.scrollLeft; // the pictures may have been scrolled: it flies from its own place
+    const [toX, toY] = [middle(box)[0] + slid, middle(box)[1]];
+    const size = w / picture.offsetWidth;
+    const lean = Math.max(-0.11, Math.min(0.11, ((toX - x) / innerWidth) * 0.22));
+    // The colour starts out just inside the poster's edges, so it stays behind a turned one
+    const [inW, inH] = [w - h * Math.abs(Math.sin(turn)), h - w * Math.abs(Math.sin(turn))];
+    const gap = { left: x - inW / 2 - page.left, top: y - inH / 2 - page.top, right: page.right - x - inW / 2 };
+    // The other posters step aside
+    const posters = [...item.parentElement.children].filter((li) => li.firstElementChild);
+    const others = posters.filter((li) => li !== item).map((li) => ({ li, side: Math.sign(posters.indexOf(li) - posters.indexOf(item)) }));
+
+    const flyer = picture.cloneNode(true);
+    flyer.classList.add("ps-flyer");
+    const home = layer.getBoundingClientRect();
+    Object.assign(flyer.style, { width: `${picture.offsetWidth}px`, height: `${picture.offsetHeight}px`, left: `${toX - picture.offsetWidth / 2 - home.left}px`, top: `${toY - picture.offsetHeight / 2 - home.top}px` });
+    layer.appendChild(flyer);
+    // The colour is a plain sheet of its own that only moves and scales, which even slow phones can do smoothly
+    const flood = el("div", "ps-flood");
+    layer.prepend(flood);
+    sheet.classList.add("is-bare");
+    picture.classList.add("is-out");
+    btn.classList.add("is-out");
+
+    const flight = {
+      p: 0,
+      flyer,
+      slid,
+      /** When the colour, on its way out, has come near these sides of the page (seconds). */
+      reaches(...sides) {
+        let t = 0.2;
+        while (t < 0.7 && sides.some((side) => gap[side] * (1 - settle(t)) > (side === "top" ? 16 : 56))) t += 0.02;
+        return t * POSTER_OPEN_S;
+      },
+      place() {
+        const q = 1 - flight.p;
+        flyer.style.transform = `translate3d(${((x - toX) * q).toFixed(2)}px,${((y - toY) * q).toFixed(2)}px,0) rotate(${(turn * q + lean * Math.sin(Math.PI * flight.p)).toFixed(4)}rad) scale(${(1 + (size - 1) * q).toFixed(4)})`;
+        flood.style.transform = `translate3d(${(gap.left * q).toFixed(2)}px,${(gap.top * q).toFixed(2)}px,0) scale(${(1 + (inW / page.width - 1) * q).toFixed(4)},${(1 + (inH / page.height - 1) * q).toFixed(4)})`;
+        others.forEach(({ li, side }) => { li.style.translate = `${(side * innerWidth * 0.14 * flight.p).toFixed(1)}px`; });
+      },
+      /** Hands over to the real poster: the one on the page, or (`onWall`) the one on the wall. */
+      land(onWall) {
+        flyer.remove();
+        flood.remove();
+        sheet.classList.remove("is-bare");
+        picture.classList.remove("is-out");
+        if (onWall) btn.classList.remove("is-out");
+        others.forEach(({ li }) => { li.style.translate = ""; });
+      },
+    };
+    return flight;
+  }
+
+  /** @param {Element[]} parts the page's parts, which come in once its colour has reached them */
+  function posterOpen(layer, sheet, flight, parts, done) {
+    const words = splitHeadlineWords(sheet.querySelector("h2"));
+    const closeBtn = sheet.querySelector(".close-btn");
+    const shots = sheet.querySelectorAll(".ps-gallery > .frame");
+    gsap.killTweensOf([layer, closeBtn]);
+    const left = flight.reaches("left");
+    flight.place();
+    const show = gsap.timeline()
+      .to(flight, { p: 1, duration: POSTER_OPEN_S, ease: settle, onUpdate: flight.place, onComplete: done }, 0)
+      .fromTo(sheet.querySelector(".ps-top"), { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, flight.reaches("left", "top"))
+      .fromTo(words, { yPercent: 120, rotate: 10, opacity: 0 }, { yPercent: 0, rotate: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: "back.out(1.8)" }, left)
+      .fromTo(parts.filter((part) => !part.matches(".ps-media")), { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.06, ease: "power3.out" }, left + 0.1)
+      .fromTo(closeBtn, { scale: 0, rotate: -180 }, { scale: 1, rotate: 0, duration: 0.6, ease: "back.out(2.2)" }, flight.reaches("right", "top"))
+      .fromTo(layer, { "--veil": 0 }, { "--veil": 1, duration: 0.2, ease: "none" }, POSTER_OPEN_S - 0.25);
+    if (shots.length) show.fromTo(shots, { x: 90, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, stagger: 0.07, ease: "power3.out" }, flight.reaches("right"));
+    return show;
+  }
+
+  /** @param {boolean} same the wall has this very poster (it may not, after Next project) */
+  function posterClose(layer, sheet, flight, same, done) {
+    flight.place();
+    const fold = gsap.timeline({ onComplete: done })
+      .to(layer, { "--veil": 0, duration: 0.1, ease: "none" }, 0)
+      .to(sheet.querySelector(".ps-body"), { opacity: 0, duration: 0.12, ease: "power1.out" }, 0)
+      .to(sheet.querySelector(".close-btn"), { scale: 0, rotate: -90, duration: 0.12, ease: "power1.in" }, 0)
+      .to(flight, { p: 0, duration: POSTER_CLOSE_S, ease: settle, onUpdate: flight.place }, 0.06);
+    if (flight.slid > 4) fold.fromTo(flight.flyer, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none" }, 0);
+    if (!same) fold.to(layer, { opacity: 0, duration: 0.25, ease: "none" });
+    return fold;
   }
 
   function setupProjectSheet() {
@@ -3125,23 +3241,50 @@
     const animate = hasGsap && !reduceMotion;
     let opener = null;
     let closing = false;
+    // Opened from the wall of posters: the page wears the poster's colours, fills the window, and has the poster itself
+    let fromWall = false;
+    let current = 0;
+    let flight = null; // the poster in the air
+    let moving = null; // its timeline
 
+    const wallPoster = (index) => document.querySelector(`.poster[data-open-project="${index}"]`);
     const show = (index) => {
-      sheet.style.setProperty("--sheet", SHEET_COLORS[index % SHEET_COLORS.length]);
-      return renderProjectBody(body, index);
+      current = index;
+      const look = fromWall && ART.poster(SITE.projects[index], index);
+      layer.classList.toggle("is-poster", fromWall);
+      sheet.classList.toggle("is-dark", Boolean(look) && ART.isDark(look.bg));
+      layer.style.setProperty("--sheet", look ? look.bg : SHEET_COLORS[index % SHEET_COLORS.length]);
+      if (!look) return renderProjectBody(body, index);
+      sheet.style.setProperty("--title", look.ink);
+      sheet.style.setProperty("--line", look.ink2 || look.ink);
+      const picture = el("div", "ps-poster");
+      picture.appendChild(posterDrawing(index));
+      return renderProjectBody(body, index, picture);
+    };
+    const takeOff = () => posterFlight(layer, sheet, opener, body.querySelector(".ps-poster"));
+    const landOnPage = () => {
+      if (flight) flight.land();
+      flight = null;
     };
     const open = (btn) => {
       opener = btn;
       closing = false;
+      fromWall = btn.matches(".poster");
       const parts = show(Number(btn.dataset.openProject));
       layer.hidden = false;
       if (lenis) lenis.stop();
       document.body.style.overflow = "hidden";
-      if (animate) inkOpen(layer, sheet, opener, parts);
+      if (animate && fromWall) {
+        flight = takeOff();
+        moving = posterOpen(layer, sheet, flight, parts, landOnPage);
+      } else if (animate) inkOpen(layer, sheet, opener, parts);
       closeBtn.focus({ preventScroll: true });
     };
     const finishClose = () => {
       layer.hidden = true;
+      if (flight) flight.land(true);
+      flight = null;
+      if (fromWall && animate) gsap.set([layer, body], { clearProps: "opacity,--veil" });
       closing = false;
       if (lenis) lenis.start();
       document.body.style.overflow = "";
@@ -3152,6 +3295,14 @@
       const target = opener && opener.getBoundingClientRect().width ? opener : closeBtn;
       if (!animate) { finishClose(); return; }
       closing = true;
+      if (fromWall) {
+        if (moving) moving.kill();
+        const same = Number(opener.dataset.openProject) === current;
+        if (!flight) { flight = takeOff(); flight.p = 1; } // else it turns back in mid-air
+        if (!same) opener.classList.remove("is-out"); // the page's poster lands on another one, and fades
+        moving = posterClose(layer, sheet, flight, same, finishClose);
+        return;
+      }
       inkClose(layer, sheet, target, finishClose);
     };
 
@@ -3159,7 +3310,19 @@
       const btn = e.target.closest("[data-open-project]");
       if (btn) { open(btn); return; }
       const nextBtn = e.target.closest("[data-next-project]");
-      if (!nextBtn) return;
+      if (!nextBtn || closing) return;
+      if (fromWall) {
+        if (moving) moving.progress(1);
+        // Next may bring up another poster from the wall: that's where the page then folds back to
+        const own = wallPoster(Number(nextBtn.dataset.nextProject));
+        if (own) {
+          opener.classList.remove("is-out");
+          opener = own;
+          if (animate) opener.classList.add("is-out");
+          const row = opener.closest("[data-posters]"); // on phones the posters are a row to swipe
+          row.scrollLeft = opener.parentElement.offsetLeft - (row.clientWidth - opener.offsetWidth) / 2;
+        }
+      }
       const parts = show(Number(nextBtn.dataset.nextProject));
       if (animate) gsap.fromTo([body.querySelector("h2"), ...parts], { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, stagger: 0.05, ease: "power3.out" });
       sheet.querySelector("[data-next-project]").focus({ preventScroll: true });
