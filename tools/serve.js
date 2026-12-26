@@ -1,9 +1,11 @@
-// Tiny local server for previewing the site, used by preview.bat when Python isn't installed.
+// Tiny local server for previewing the site, used by preview.bat.
 // Run: node tools/serve.js [port]   (default port 5500). Close the window or press Ctrl+C to stop.
-// Lives in tools/, which .vercelignore keeps off the live site.
+// It also runs the edit page, at http://localhost:5500/admin/. There it needs no sign-in, and saves into this folder:
+// nothing goes live. Lives in tools/, which .vercelignore keeps off the live site.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { answer, versionOf } = require("../api/_admin.js");
 
 const root = path.resolve(__dirname, "..");
 const port = Number(process.argv[2]) || 5500;
@@ -23,12 +25,49 @@ const types = {
   ".xml": "application/xml",
 };
 
+const store = {
+  where: "computer",
+  github: (link, { headers } = {}) => fetch(`https://api.github.com${link}`, { headers: { "User-Agent": "portfolio-admin", ...headers }, signal: AbortSignal.timeout(9000) }),
+  async read() {
+    const text = await fs.promises.readFile(path.join(root, "content.js"), "utf8");
+    return { text, version: versionOf(text.replace(/\r\n/g, "\n")) };
+  },
+  async keep(file, bytes) {
+    await fs.promises.writeFile(path.join(root, file), bytes);
+    return versionOf(bytes);
+  },
+  save: ({ text }) => fs.promises.writeFile(path.join(root, "content.js"), text),
+};
+
+/** The edit page's requests. Only from this computer, and only from the page itself */
+async function admin(req, res) {
+  const say = (status, body) => {
+    res.writeHead(status, { "Content-Type": types[".json"], "Cache-Control": "no-store" });
+    res.end(JSON.stringify(body));
+  };
+  const here = [`localhost:${port}`, `127.0.0.1:${port}`].includes(req.headers.host) && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+  if (!here || (req.method === "POST" && req.headers.origin !== `http://${req.headers.host}`)) return say(403, { say: "The edit page only works on this computer" });
+  let ask = null;
+  if (req.method === "POST") {
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    try { ask = JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { return say(400, { say: "The page sent something unreadable" }); }
+  }
+  const { status, body } = await answer(ask, store);
+  return say(status, body);
+}
+
 http.createServer((req, res) => {
   let url;
   try {
     url = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
   } catch {
     res.writeHead(400);
+    return res.end();
+  }
+  if (url === "/api/admin") return void admin(req, res).catch(() => res.destroy());
+  if (url === "/admin") { // like the live site
+    res.writeHead(308, { Location: "/admin/" });
     return res.end();
   }
   if (url.endsWith("/")) url += "index.html";
@@ -44,7 +83,7 @@ http.createServer((req, res) => {
       res.writeHead(404, { "Content-Type": types[".html"] });
       return fs.createReadStream(path.join(root, "404.html")).pipe(res);
     }
-    res.writeHead(200, { "Content-Type": types[path.extname(file).toLowerCase()] || "application/octet-stream" });
+    res.writeHead(200, { "Content-Type": types[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-cache" });
     res.end(data);
   });
 }).listen(port, () => console.log(`Previewing at http://localhost:${port} (close this window to stop)`));

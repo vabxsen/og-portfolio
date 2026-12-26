@@ -5,16 +5,16 @@ A single-page portfolio. No build step: plain HTML, CSS and JavaScript.
 ## Preview
 
 - **Quickest:** double-click `index.html`. It opens in your browser and works as-is.
-- **Like a real server:** double-click `preview.bat`, which opens http://localhost:5500. It uses Python if it's installed, otherwise Node.js (`tools/serve.js`).
+- **Like a real server:** double-click `preview.bat`, which opens http://localhost:5500. It uses Node.js if it's installed (`tools/serve.js`), otherwise Python. The edit page needs Node.js.
 
 ## Edit content
 
-Everything you'd change lives in **`content.js`**:
+The easy way is the [edit page](#edit-page). By hand, everything you'd change lives in **`content.js`**:
 
 | What | Key |
 | --- | --- |
-| Projects: name, tagline, stack, links, card visual (`cover`), pop-up screenshots (`gallery`), `summary` and `features` | `projects` |
-| The hero's five posters: which projects, left to right (each needs its logo artwork in `POSTER_ART` in `script.js`) | `posters` |
+| Projects: name, tagline, stack, links, card visual (`cover`), pop-up screenshots (`gallery`), `summary` and `features`. `hidden: true` keeps one off the site | `projects` |
+| The hero's five posters: which projects, left to right. Artwork made for a project is in `art.js`; without it, the poster shows its icon or first letter | `posters` |
 | Dot-matrix portrait in the About section. Only its dots are published, never the photo. To change the photo, or the dot count, crop and brightness, run `tools/portrait.py` | `about-map.js` |
 | Stat circles under "Always building" | `stats` |
 | Tools strip, What I Build keys (their pictures come from `tools/keys.html`), big scrolling social links | `tools`, `services`, `bigLinks` |
@@ -23,6 +23,33 @@ Everything you'd change lives in **`content.js`**:
 | What the contact chat says at each step (`{name}` becomes the visitor's name) | `chat` |
 
 Put images in `assets/` and reference them like `"assets/scoop.png"`.
+
+## Edit page
+
+`/admin/` is a private page for changing the site without touching code: add, edit, reorder or hide projects, pick the hero's posters, and change the toolkit, numbers, journey, links and contact chat. **Preview** shows the changes to you alone; unfinished ones stay in your browser until you come back.
+
+- **On this computer:** double-click `preview.bat` and open http://localhost:5500/admin/. There's no sign-in, and **Save** writes to `content.js` in this folder. Nothing goes live until you push it.
+- **On the live site:** https://vabxsen.vercel.app/admin/. Only the owner's GitHub account gets in, and **Publish** makes one commit on `main`, which Vercel puts live in about a minute. Pull before you edit files by hand afterwards.
+
+It changes `content.js` and adds pictures to `assets/projects/`, nothing else. The page is in `admin/`, and the code that signs in and saves is in `api/admin.js`.
+
+### Switching it on for the live site
+
+It stays closed until these are done once:
+
+1. On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App** and fill in:
+   - **GitHub App name:** anything that's still free, and **Homepage URL:** `https://vabxsen.vercel.app`
+   - **Callback URL:** `https://vabxsen.vercel.app/api/admin?do=callback`
+   - **Expire user authorization tokens:** leave it on
+   - **Webhook → Active:** off
+   - **Repository permissions → Contents:** Read and write. Leave everything else at No access
+   - **Where can this GitHub App be installed?** Only on this account
+2. Create it, copy its **Client ID**, and press **Generate a new client secret**.
+3. In the app's menu, choose **Install App → Only select repositories → og-portfolio**.
+4. On Vercel, open the project's **Settings → Environment Variables** and add both for **Production**: `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. They belong only there, never in this public repository.
+5. Redeploy the site, then open `/admin/` and sign in.
+
+To shut the edit page again, delete those two variables and redeploy. A new client secret signs everyone out.
 
 ## Background music
 
@@ -52,5 +79,6 @@ The site lives at https://vabxsen.vercel.app. Every push to `main` deploys it au
 If you move to a custom domain, replace `vabxsen.vercel.app` with the new domain in:
 
 - `index.html`: the canonical link, the share-preview tags and the structured data
+- The GitHub App's callback URL, if the [edit page](#edit-page) is switched on
 - `robots.txt`
 - `sitemap.xml`

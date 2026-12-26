@@ -191,6 +191,7 @@ body.is-loading { overflow: hidden; }
 .poster:hover svg, .poster:focus-visible svg { transform: translateY(-.625rem) rotate(-1deg); }
 /* Words inside a drawing are in the drawing's own units, so px: it grows as a whole */
 .poster-name { font-size: 66px; } .poster-tagline { font-size: 27px; }
+.poster-letter { font: 900 470px "Archivo Expanded", sans-serif; } .icon-letter { font: 900 76px "Archivo Expanded", sans-serif; }
 .poster-name, .poster-tagline { font-family: "Archivo", var(--font); font-weight: 800; letter-spacing: -0.03em; }
 /* While the hero's name is on screen it has its own links, so the navbar waits above the page, unless a pop-up is open.
    Pause motion and Play music appear once there is something moving to pause */
@@ -667,6 +668,8 @@ textarea.chat-field { max-height: 10rem; resize: none; }
 
 .copy-label { position: fixed; left: 50%; bottom: -6.25rem; transform: translateX(-50%); z-index: 300; padding: 1rem; border-radius: .625rem; background: rgba(0, 0, 0, .85); backdrop-filter: blur(1.25rem); -webkit-backdrop-filter: blur(1.25rem); color: #fff; font-size: 1rem; white-space: nowrap; transition: bottom .3s; }
 .copy-label.show { bottom: 1rem; }
+/* On the edit page's preview only (/?draft) */
+.draft-note { position: fixed; right: 1rem; top: 50%; z-index: 300; padding: .5rem 1rem; border-radius: 12.5rem; background: var(--magenta); color: #fff; font-size: .9375rem; writing-mode: vertical-rl; pointer-events: none; transform: translateY(-50%); }
 
 /* ============ Responsive ============ */
 @media (max-width: 1100px) {

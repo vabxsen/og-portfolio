@@ -17,12 +17,13 @@ const SITE = {
   ],
 
   // The hero's five posters, left to right: names from `projects` below. The name and tagline are printed on the poster,
-  // and clicking opens the project's card. Each needs its artwork in POSTER_ART (script.js).
+  // and clicking opens the project's card. Artwork made for one is in art.js; the others get a simple poster with their icon.
   posters: ["Scoop", "WindFox Studio", "Gecko AI", "Zenode", "Caden"],
 
   // Used by the hero posters, the Work list and the project detail pop-up.
   // cover: card visual — kind "phone" | "browser" | "icon"; omit for a styled text card.
   // gallery: images shown in the pop-up. summary/features come from each repo's README.
+  // hidden: true keeps a project off the site. art: the name its artwork has in art.js, if the project was renamed.
   // `cats` must match a service `cat` below so the What I Build keys can filter the Work list.
   projects: [
     {

@@ -1,4 +1,4 @@
-/* global SITE, gsap, Lenis */
+/* global SITE, ART, gsap, Lenis */
 (() => {
   const SHAKE_INTERVAL_MS = 4000;
   const NAV_OFFSET = -90;
@@ -18,6 +18,12 @@
   function writeStore(key, value) {
     try { localStorage.setItem(key, value); } catch { /* storage unavailable: setting just won't persist */ }
   }
+
+  // The edit page's preview (admin/): /?draft shows the unpublished changes kept in this browser, and nobody else's
+  const DRAFT_KEY = "vs-admin-preview";
+  const draft = new URLSearchParams(location.search).has("draft") && readStore(DRAFT_KEY);
+  if (draft) Object.assign(SITE, JSON.parse(draft));
+  SITE.projects = SITE.projects.filter((p) => !p.hidden);
 
   /** @param {string} tag @param {string} [className] @param {string} [text] */
   function el(tag, className, text) {
@@ -54,54 +60,6 @@
   }
 
   /* ---------- Hero: five projects as posters ---------- */
-  const CADEN_PAGE = "M38 29H58V41A4 4 0 0 0 62 45H74V75A4 4 0 0 1 70 79H38A4 4 0 0 1 34 75V33A4 4 0 0 1 38 29Z";
-  // The projects' real logos, each in the units of its own artwork. They come from the projects' repositories; those that
-  // only exist as pictures there (Scoop, Dailynx, PricePilot, PinDrop, NexRig, Slip, Legion Hub) are traced from them.
-  // The hero's posters and the Work icons both draw from here
-  const LOGOS = {
-    scoop: `<path fill="#1f1e20" fill-rule="evenodd" d="M561.0 348.2L554.8 349.6L551.5 351.6L549.0 354.0L546.1 358.8L545.0 365.0L546.1 371.0L550.0 376.8L553.0 379.2L557.2 381.2L563.0 381.8L566.2 381.2L571.0 378.9L575.7 374.5L578.2 369.0L578.5 363.0L577.9 360.0L575.9 355.8L572.2 351.8L567.5 349.1ZM518.5 258.2L497.2 259.5L484.0 261.5L472.2 264.1L448.8 271.3L427.0 280.8L406.5 292.5L389.5 304.5L373.0 318.5L354.3 337.5L337.6 358.5L325.8 376.5L314.1 398.2L304.6 421.0L297.6 443.2L292.3 467.0L290.3 480.5L288.0 509.8L288.0 526.8L290.3 553.5L294.8 578.0L301.8 602.5L309.1 621.5L318.6 641.2L325.8 654.0L333.1 665.2L342.5 678.2L352.0 689.7L361.1 699.4L378.0 715.2L396.2 729.4L407.5 736.9L420.2 744.2L439.5 753.4L459.2 760.7L478.0 765.5L497.8 768.5L510.0 769.5L524.0 769.8L546.5 768.0L562.0 765.2L571.2 762.9L586.5 758.2L603.8 751.2L622.2 741.7L640.2 730.2L656.2 717.7L673.2 701.7L689.5 683.0L701.7 666.0L713.3 646.5L722.9 626.2L727.4 614.5L732.4 598.8L736.7 579.8L739.2 561.5L739.8 542.2L739.2 532.2L737.5 521.0L734.7 511.5L732.0 508.3L729.5 507.1L726.5 506.5L723.2 507.6L721.6 508.6L718.6 512.8L716.8 517.2L713.7 530.2L711.2 537.8L706.4 549.2L701.7 558.5L692.2 573.8L680.5 588.0L665.5 602.0L659.0 606.9L648.0 613.9L638.5 618.7L627.5 623.2L619.5 625.7L609.0 628.0L596.0 629.2L579.0 629.0L569.0 627.7L560.8 625.9L553.0 623.4L537.5 616.4L526.0 609.2L514.8 600.0L503.3 587.5L496.1 577.8L488.9 565.5L482.1 550.2L477.1 535.8L472.5 517.2L470.0 502.8L468.2 482.5L467.8 465.0L468.2 453.5L470.3 432.2L474.8 408.0L479.3 391.8L484.3 378.0L489.1 367.8L496.1 355.5L503.8 345.2L514.0 335.3L524.5 328.1L536.5 322.8L548.8 320.2L562.8 320.8L570.5 322.8L576.5 325.3L584.5 330.3L589.8 334.8L597.2 343.8L601.9 352.8L604.4 360.0L605.8 369.0L606.0 376.2L604.2 386.0L593.6 409.5L591.3 416.0L589.0 427.0L588.5 431.5L588.5 443.2L589.0 448.5L591.3 459.5L593.6 466.8L598.3 477.8L605.6 490.2L615.1 503.8L628.2 520.8L639.9 538.5L647.2 552.0L651.7 562.8L652.8 567.0L655.9 572.9L656.2 569.0L654.2 559.2L649.2 544.5L644.4 533.5L634.9 516.5L612.3 482.2L607.6 473.2L603.1 462.5L600.3 452.0L599.2 441.8L599.2 434.5L600.5 424.0L605.2 410.0L612.3 396.8L621.5 384.8L633.8 372.8L646.5 363.6L659.5 356.4L677.8 349.3L703.0 343.5L706.2 341.2L707.5 338.0L707.4 336.5L705.9 333.1L702.8 330.5L697.2 327.8L676.5 321.1L647.8 314.7L645.2 312.8L639.7 306.0L633.0 299.2L622.5 290.3L608.2 280.8L589.2 271.3L575.5 266.3L557.8 261.8L539.0 259.0Z"/>`,
-    windfox: `<defs><linearGradient id="fox-earL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F76707"/><stop offset="1" stop-color="#C2410C"/></linearGradient><linearGradient id="fox-earR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF922B"/><stop offset="1" stop-color="#E8590C"/></linearGradient><linearGradient id="fox-innerEar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE8CC"/><stop offset="1" stop-color="#FFC078"/></linearGradient><linearGradient id="fox-faceL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F76707"/><stop offset="1" stop-color="#D9480F"/></linearGradient><linearGradient id="fox-faceR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA94D"/><stop offset="1" stop-color="#F76707"/></linearGradient><linearGradient id="fox-brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC078"/><stop offset="1" stop-color="#FF922B"/></linearGradient><linearGradient id="fox-cheekL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF4E6"/><stop offset="1" stop-color="#FFE3C2"/></linearGradient><linearGradient id="fox-cheekR" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF0DC"/></linearGradient></defs><path d="M140 110 L421 335 L512 300 L603 335 L884 110 L904 470 L512 935 L120 470 Z" fill="#E8590C"/><polygon points="140,110 440,350 120,470" fill="url(#fox-earL)"/><polygon points="884,110 584,350 904,470" fill="url(#fox-earR)"/><polygon points="175,175 372,338 160,415" fill="url(#fox-innerEar)"/><polygon points="849,175 652,338 864,415" fill="url(#fox-innerEar)"/><polygon points="120,450 512,300 512,935" fill="url(#fox-faceL)"/><polygon points="904,450 512,300 512,935" fill="url(#fox-faceR)"/><polygon points="512,300 446,420 512,560 578,420" fill="url(#fox-brow)"/><polygon points="120,450 370,640 512,935" fill="url(#fox-cheekL)"/><polygon points="904,450 654,640 512,935" fill="url(#fox-cheekR)"/><polygon points="300,500 420,540 330,572" fill="#1F1A17"/><polygon points="724,500 604,540 694,572" fill="#1F1A17"/><polygon points="448,845 576,845 512,935" fill="#1F1A17"/><polygon points="474,853 516,853 498,872" fill="#FFFFFF" opacity="0.35"/>`,
-    gecko: `<path fill="#000" fill-rule="evenodd" d="M819,248 C825,247 829,254 835,262 L894,333 Q899,339 891,347 L854,383 C832,405 824,433 824,474 C824,548 785,590 724,621 C681,644 616,675 588,716 C561,754 561,796 590,827 C627,868 694,879 746,857 C785,841 816,806 816,768 C816,721 780,678 740,650 C822,663 876,711 893,769 C918,854 876,927 810,970 C741,1017 639,1015 555,990 C471,965 407,909 390,835 C373,766 388,704 432,661 Q441,653 432,643 C381,604 353,547 353,482 C351,388 399,312 478,276 C545,245 605,249 657,257 C696,263 721,275 751,268 C776,263 803,253 819,248 Z M703,475 C703,545 648,598 581,598 C512,598 461,547 461,477 C461,406 513,352 582,352 C650,352 703,405 703,475 Z"/>`,
-    zenode: `<path d="M38 24H48L26 40H16Z" fill="#c2410c"/><path d="M18 16H46A2 2 0 0 1 48 18V22A2 2 0 0 1 46 24H18A2 2 0 0 1 16 22V18A2 2 0 0 1 18 16ZM18 40H46A2 2 0 0 1 48 42V46A2 2 0 0 1 46 48H18A2 2 0 0 1 16 46V42A2 2 0 0 1 18 40Z" fill="#fb923c"/>`,
-    caden: `<path d="${CADEN_PAGE}M62.485 51.515A12 12 0 1 0 62.485 68.485L58.243 64.243A6 6 0 1 1 58.243 55.757Z" fill="#fff" fill-rule="evenodd"/><path d="M60 29L74 43H62A2 2 0 0 1 60 41Z" fill="#ff7a59"/>`,
-    kimi: `<defs><radialGradient id="kimi-dot" gradientUnits="userSpaceOnUse" cx="63.39" cy="34.91" r="7.56"><stop stop-color="#ffc59a"/><stop offset="1" stop-color="#f2743a"/></radialGradient></defs><path d="M41.76 36.72V71.28M42.48 59.04L56.16 45.36M48.96 52.56L59.76 71.28" fill="none" stroke="#2a1f33" stroke-width="6.84" stroke-linecap="round" stroke-linejoin="round"/><circle cx="64.8" cy="36.72" r="5.04" fill="url(#kimi-dot)"/>`,
-    budgie: `<path d="M236.44 73.34L213.21 57.86A60 60 0 0 0 156 16H155.71C122.79 16.16 96 43.47 96 76.89V96.63L11.63 197.88L11.53 198A16 16 0 0 0 24 224H112A104.11 104.11 0 0 0 216 120V100.28L236.44 86.66A8 8 0 0 0 236.44 73.34ZM126.15 133.12L66.15 205.12A8 8 0 1 1 53.86 194.88L113.86 122.88A8 8 0 1 1 126.15 133.12ZM164 80A12 12 0 1 1 176 68A12 12 0 0 1 164 80Z" fill="#242722"/>`,
-    dailynx: `<path d="M49.79 60.25L48.94 60.55L48.35 61.01L47.79 61.81L47.18 63.38L46.45 66.98L45.35 73.67L44.96 76.67L44.88 79.25L45.01 80.57L45.31 81.75L45.82 82.85L46.57 83.83L47.42 84.49L48.39 84.96L49.66 85.22L50.55 85.22L51.61 85.04L52.92 84.45L53.71 83.82L54.47 82.85L54.98 81.80L55.29 80.57L55.38 79.85L55.38 77.77L55.16 75.57L53.72 66.17L53.03 63.17L52.44 61.77L52.07 61.22L51.61 60.75L50.89 60.34L50.47 60.25ZM56.14 59.02L55.73 59.82L55.64 60.84L55.90 61.90L56.70 63.38L63.64 72.40L65.33 74.43L66.85 75.99L68.37 77.13L69.77 77.72L70.58 77.86L71.63 77.85L72.86 77.55L73.50 77.24L74.56 76.42L75.13 75.66L75.56 74.77L75.78 73.75L75.74 72.57L75.47 71.55L74.88 70.36L74.09 69.31L73.41 68.59L71.21 66.69L68.54 64.62L62.91 60.47L60.58 58.94L59.06 58.27L57.96 58.13L57.03 58.35L56.52 58.65ZM43.86 57.87L43.01 57.38L41.87 57.28L40.86 57.55L39.80 58.10L38.23 59.20L32.85 63.38L29.89 65.80L28.11 67.40L27.10 68.54L26.35 69.64L25.92 70.45L25.53 71.63L25.44 72.99L25.59 73.75L26.01 74.81L26.80 75.83L27.77 76.53L28.58 76.87L29.89 77.10L30.61 77.05L31.96 76.70L32.73 76.32L33.83 75.52L34.76 74.60L36.01 73.07L42.79 63.51L43.98 61.64L44.48 60.29L44.54 59.27L44.32 58.51ZM14.23 51.52L14.23 52.67L14.49 53.85L14.83 54.61L15.33 55.38L16.13 56.17L17.19 56.81L18.33 57.18L19.26 57.32L21.17 57.32L29.04 56.56L33.07 56.05L37.26 55.28L39.37 54.69L40.60 54.09L41.19 53.64L41.60 53.18L41.87 52.71L42.04 52.12L41.94 51.10L41.41 50.21L40.52 49.54L38.87 48.91L35.39 48.35L28.24 47.62L21.25 46.78L19.26 46.78L18.42 46.91L17.15 47.34L16.30 47.85L15.75 48.31L14.87 49.45L14.41 50.59ZM24.17 28.32L23.51 29.30L23.13 30.27L22.99 31.12L23.08 32.26L23.43 33.36L23.85 34.17L24.60 35.18L25.49 36.07L27.27 37.50L30.91 40.12L38.27 45.04L39.37 45.54L40.35 45.77L41.07 45.76L41.70 45.58L42.50 45.05L42.87 44.50L43.04 44.03L43.14 42.97L42.70 41.53L42.15 40.52L40.76 38.48L37.42 34.34L34.59 31.08L32.39 28.83L31.08 27.79L30.10 27.27L28.92 26.89L27.73 26.76L26.84 26.85L25.91 27.11L24.94 27.66Z" fill="#fff"/><path d="M45.95 18.22L45.23 19.14L44.59 20.45L44.29 21.51L44.12 22.86L44.20 31.16L44.50 35.01L44.88 38.15L45.22 40.18L45.82 42.93L46.37 44.71L46.97 46.19L48.45 48.81L49.24 49.87L50.55 51.27L51.48 52.06L52.92 53.08L54.83 54.10L57.07 54.94L58.93 55.41L64.01 56.26L75.87 57.58L78.49 57.75L81.08 57.75L82.26 57.56L83.49 57.15L84.46 56.59L85.31 55.84L86.06 54.78L86.57 53.56L86.71 52.75L86.71 51.61L86.57 50.76L86.06 49.45L85.22 48.35L84.17 47.52L82.98 46.97L81.75 46.66L80.95 46.57L78.58 46.61L75.95 46.91L68.54 48.09L65.50 48.43L63.46 48.56L61.30 48.56L59.95 48.43L59.23 48.22L58.81 47.76L58.77 47.33L58.99 46.82L60.71 45.18L63.59 42.82L72.27 36.28L73.96 34.84L75.26 33.40L75.94 32.30L76.45 31.03L76.63 30.31L76.67 29L76.45 27.90L76.15 27.18L75.78 26.59L75.11 25.87L74.34 25.33L73.62 24.99L72.82 24.77L71.55 24.68L70.41 24.87L69.35 25.20L68.59 25.59L67.57 26.26L65.83 27.82L63.34 30.65L55.08 41.57L54.28 42.41L53.81 42.62L53.56 42.62L53.06 42.25L52.80 41.57L52.67 38.36L52.71 35.94L52.96 32.56L53.22 30.61L54.65 23.67L54.70 21.89L54.47 20.53L53.93 19.22L53.13 18.12L52.33 17.46L51.06 16.86L50.08 16.68L49.28 16.68L48.09 16.91L46.95 17.41Z" fill="#d0f135"/>`,
-    pricepilot: `<path d="M59.93 27.91L59.33 27.52L58.69 27.35L57.93 27.41L57.06 27.84L34.45 50.52L34.05 50.79L33.45 51.02L32.62 51.12L31.94 50.94L31.54 50.74L30.98 50.24L30.71 49.84L30.52 49.36L30.42 48.60L30.52 48.09L30.83 47.37L31.06 47.05L47.37 30.62L47.63 30.18L47.80 29.63L47.80 29.07L47.63 28.51L47.41 28.15L46.77 27.64L46.25 27.48L45.65 27.47L44.42 27.80L42.03 28.68L40.03 29.68L37.68 31.15L35.65 32.78L33.97 34.41L32.82 35.77L31.67 37.36L30.56 39.23L29.83 40.67L29.28 41.99L28.68 43.74L27.99 46.81L27.79 48.60L27.75 50.76L28.03 53.63L28.36 55.22L28.80 56.74L29.44 58.45L30.14 59.89L30.66 60.09L31.22 59.85L60.01 30.94L60.47 30.14L60.57 29.23L60.40 28.59Z" fill="#fff"/><path d="M70.85 55.30L70.41 55.10L69.86 55.34L54.47 70.85L54.35 71.13L54.35 71.41L54.52 71.76L54.98 71.93L56.90 71.40L58.53 70.76L59.93 70.09L61.36 69.25L63 68.13L64.23 67.11L65.71 65.67L66.86 64.35L67.73 63.20L68.73 61.64L69.45 60.33L70.12 58.81L70.76 57.02L71.05 55.78ZM71.65 43.38L71.25 43.11L70.81 42.96L70.06 42.90L69.42 43.08L68.86 43.42L43.27 69.22L42.92 69.90L42.78 70.45L42.88 71.17L43.08 71.65L43.42 72.09L44.02 72.48L44.62 72.65L45.45 72.59L46.33 72.13L71.81 46.45L72.16 45.85L72.37 44.86L72.20 44.18L71.92 43.66ZM68.70 32.81L68.22 32.50L67.50 32.30L66.59 32.39L65.91 32.78L34.45 64.55L34.14 65.11L33.98 65.91L34.02 66.27L34.25 66.91L34.69 67.46L35.25 67.81L36 67.98L36.68 67.89L37.40 67.54L68.82 35.89L69.23 35.17L69.37 34.61L69.38 34.21L69.21 33.57Z" fill="#0ff"/>`,
-    pindrop: `<defs><linearGradient id="pin-wing" gradientUnits="userSpaceOnUse" x1="380" y1="330" x2="830" y2="40"><stop stop-color="#0a0a0a"/><stop offset=".45" stop-color="#2b2b2b"/><stop offset=".75" stop-color="#8a8a8a"/><stop offset="1" stop-color="#d6d6d6"/></linearGradient><linearGradient id="pin-left" gradientUnits="userSpaceOnUse" x1="60" y1="420" x2="450" y2="450"><stop stop-color="#dedede"/><stop offset="1" stop-color="#b4b4b4"/></linearGradient><linearGradient id="pin-right" gradientUnits="userSpaceOnUse" x1="440" y1="470" x2="560" y2="850"><stop stop-color="#d9d9d9"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><g stroke="#fff" stroke-width="7" stroke-linejoin="round"><path d="M8 381L852 26L445 411Z" fill="url(#pin-wing)"/><path d="M893 12L577 884L467 438Z" fill="#050505"/></g><path d="M14 389L458 420L306 648Z" fill="url(#pin-left)"/><path d="M458 420L577 888L306 648Z" fill="url(#pin-right)"/>`,
-    nexrig: `<path d="M30.39 20.39L30.20 20.86L30.20 32.93L30.40 33.55L30.78 34.10L68.48 59.05L68.87 59.21L69.26 59.22L69.69 59.02L69.88 58.55L69.88 46.68L69.84 46.05L69.71 45.62L69.26 44.96L61.33 39.58L50.20 32.20L31.99 20.52L31.25 20.16L30.78 20.17Z" fill="#8a26ff"/><path d="M30.39 41.21L30.20 41.68L30.20 53.32L30.44 54.10L31.02 54.77L62.34 75.64L68.59 79.91L68.91 80.03L69.26 80.04L69.71 79.80L69.88 79.34L69.88 67.97L69.64 66.84L69.32 66.29L68.98 65.90L58.44 58.76L31.60 41.07L31.25 40.94L30.90 40.94Z" fill="#fff"/>`,
-    slip: `<path d="M74.65 16.38L73.32 15.64L72.07 15.24L70.27 15.12L69.10 15.25L31.29 26.18L30.12 26.65L28.16 27.75L26.41 29.18L24.93 30.86L23.91 32.46L23.10 34.26L22.66 35.70L22.30 38.12L22.30 39.53L22.47 41.05L22.90 42.89L23.29 43.95L23.80 44.96L24.78 46.48L26.02 47.89L26.95 48.71L28.20 49.60L46.99 60.42L47.10 60.59L46.95 60.74L30.31 66.11L29.02 66.73L27.70 67.59L26.76 68.36L25.62 69.49L25.01 70.20L23.92 71.76L23.09 73.32L22.47 75L22.07 76.91L22.11 78.71L22.32 79.69L22.71 80.78L23.10 81.56L23.72 82.42L24.92 83.58L25.74 84.09L26.52 84.44L27.46 84.71L28.44 84.88L29.65 84.88L31.52 84.52L69.10 72.80L70.82 71.94L72.23 70.97L73.59 69.73L74.91 68.16L76.10 66.21L76.82 64.53L77.46 62.19L77.70 60.27L77.70 58.98L77.50 57.42L77.10 55.82L76.28 53.79L75.65 52.66L74.95 51.64L74.22 50.74L73.32 49.84L71.68 48.57L60.39 42.33L53.12 38.20L52.98 38.01L53.09 37.87L69.34 32.76L70.27 32.34L71.29 31.74L72.89 30.51L74.33 29.02L75.69 27.11L76.71 25.04L77.10 23.71L77.30 21.99L77.27 21.25L77.11 20.23L76.86 19.41L76.48 18.55L75.89 17.62Z" fill="#fff"/><path d="M65.89 46.29L65.32 45.70L64.88 45.08L63.95 44.48L63.71 44.17L60.16 42.29L59.92 42.08L58.79 41.51L57.11 40.48L55.55 39.70L54.77 39.40L54.57 39.11L54.06 38.76L53.20 38.33L51.60 38.28L48.83 39.24L48.40 39.27L46.29 40.03L45.86 40.05L42.58 41.20L42.15 41.22L40.04 41.98L39.61 42.01L37.50 42.76L37.07 42.79L35.90 43.18L35.35 43.45L34.73 43.87L33.52 45.08L32.86 46.37L32.62 47.11L32.62 48.95L32.80 49.38L32.83 49.80L33.06 50.47L34.08 52.11L34.48 52.54L34.73 52.96L35.12 53.18L35.55 53.58L36.21 53.92L36.41 54.21L37.97 54.90L38.17 55.18L38.55 55.29L38.83 55.62L40.31 56.26L40.51 56.55L41.09 56.94L41.68 57.05L41.88 57.33L42.27 57.44L42.47 57.72L43.12 58.06L43.36 58.27L45 59L45.20 59.28L45.78 59.68L47.03 60.30L48.36 60.31L51.72 59.15L52.15 59.13L55.43 57.98L55.86 57.96L60.31 56.42L60.74 56.39L63.67 55.42L64.61 54.95L65.23 54.53L65.86 53.91L66.28 53.28L66.94 51.95L67.15 51.29L67.14 48.98L66.71 47.73Z" fill="#bebebe"/>`,
-    arsenal: `<defs><linearGradient id="atlas-steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d6dae0"/><stop offset=".45" stop-color="#8a8f98"/><stop offset="1" stop-color="#b8bcc4"/></linearGradient></defs><path d="M16 5L18.6 13.4L27 16L18.6 18.6L16 27L13.4 18.6L5 16L13.4 13.4Z" fill="url(#atlas-steel)"/><circle cx="16" cy="16" r="1.9" fill="#131417"/>`,
-    mindkit: `<path d="M36 28H72A8 8 0 0 1 80 36V72A8 8 0 0 1 72 80H36A8 8 0 0 1 28 72V36A8 8 0 0 1 36 28ZM38 34H70A4 4 0 0 1 74 38V70A4 4 0 0 1 70 74H38A4 4 0 0 1 34 70V38A4 4 0 0 1 38 34Z" fill="#fff" fill-rule="evenodd"/><circle cx="54" cy="54" r="8" fill="#fff"/><path d="M46 20H50V28H46ZM58 20H62V28H58ZM46 80H50V88H46ZM58 80H62V88H58ZM20 46H28V50H20ZM20 58H28V62H20ZM80 46H88V50H80ZM80 58H88V62H80Z" fill="#fff"/>`,
-    zipp: `<path d="M28 28H50V50H28ZM34 34H44V44H34ZM58 28H80V50H58ZM64 34H74V44H64ZM28 58H50V80H28ZM34 64H44V74H34Z" fill="#fff" fill-rule="evenodd"/><path d="M58 58H66V66H58ZM72 58H80V66H72ZM65 65H73V73H65ZM72 72H80V80H72Z" fill="#ffe286"/>`,
-    legion: `<path d="M15.57 18.65L16.09 19.21L35.47 35.71L44.96 43.95L45.81 44.80L48.75 69.69L49.89 80.43L50.10 81.07L50.86 75.20L54.26 45.62L54.44 44.73L56.37 42.97L84.30 18.98L84.54 18.69L84.10 18.82L77.62 22.12L52.03 35.69L50.12 36.64L49.77 36.51L39.41 30.83L31.48 26.61L23.12 22.31L15.94 18.76Z" fill="#e11d48"/>`,
-    ps2pc: `<path d="M0 0H4V20H0ZM7 0H11V20H7ZM14 0H18V20H14Z" fill="#fff"/><path d="M21 0H25V20H21Z" fill="#fff" opacity=".3"/>`,
-    folio: `<path d="M22 12H2M5.45 5.11L2 12V18A2 2 0 0 0 4 20H20A2 2 0 0 0 22 18V12L18.55 5.11A2 2 0 0 0 16.76 4H7.24A2 2 0 0 0 5.45 5.11ZM6 16H6.01M10 16H10.01" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  };
-
-  // Each poster is a 500 x 700 drawing: colours, where the words go (y; size: a smaller name, for a long one), and the project's real logo on a simple pattern.
-  const range = (n) => [...Array(n).keys()];
-  const POSTER_ART = {
-    // The bird in front of a sun
-    "Scoop": { bg: "#f7a98b", ink: "#1f1e20", y: 82, draw: () => `${[["#ffc4ad", 306], ["#ef3b1d", 258], ["#ffe6da", 210]].map(([fill, r]) => `<circle cx="250" cy="446" r="${r}" fill="${fill}"/>`).join("")}
-      <g transform="translate(250 446) scale(.63) translate(-514 -514)">${LOGOS.scoop}</g>` },
-    // The fox in front of rays
-    "WindFox Studio": { bg: "#0d4a36", ink: "#fff", y: 622, size: 58, draw: () => `${range(12).map((i) => {
-      const [from, to] = [i * 30, i * 30 + 15].map((deg) => `${(250 + 640 * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${(286 + 640 * Math.sin(deg * Math.PI / 180)).toFixed(1)}`);
-      return `<path d="M250 286L${from}L${to}Z" fill="#125a43"/>`;
-    }).join("")}
-      <g transform="translate(250 286) scale(.5) translate(-512 -522)">${LOGOS.windfox}</g>` },
-    // The curled g, as big as the paper allows, in black and white
-    "Gecko AI": { bg: "#fff", ink: "#000", y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko}</g>` },
-    // The ribbon Z over a dotted page
-    "Zenode": { bg: "#0b0b0f", ink: "#fb923c", ink2: "#fff", y: 622, draw: () => `${range(20).flatMap((row) => range(18).map((col) => `<circle cx="${14 + col * 28 + (row % 2 ? 14 : 0)}" cy="${14 + row * 28}" r="1.6" fill="#44444f"/>`)).join("")}
-      <g transform="translate(250 286) scale(10) translate(-32 -32)">${LOGOS.zenode}</g>` },
-    // The folded page on top of a fan of other pages
-    "Caden": { bg: "#1f49ff", ink: "#fff", y: 82, draw: () => `<g transform="translate(250 428) scale(8) translate(-54 -54)">${[["#3a60ff", 24], ["#5a7bff", 12]].map(([fill, turn]) => `<path transform="rotate(${turn} 54 54)" d="${CADEN_PAGE}" fill="${fill}"/>`).join("")}
-      <path d="M38 29H60L74 43V75A4 4 0 0 1 70 79H38A4 4 0 0 1 34 75V33A4 4 0 0 1 38 29Z" fill="#1f49ff" stroke="#1f49ff" stroke-width="1.6"/>
-      ${LOGOS.caden}</g>` },
-  };
-
   function posterText(className, y, fill, text) {
     const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
     Object.entries({ class: className, x: 30, y, fill }).forEach(([name, value]) => node.setAttribute(name, value));
@@ -113,13 +71,13 @@
     const list = document.querySelector("[data-posters]");
     SITE.posters.forEach((project) => {
       const index = SITE.projects.findIndex((p) => p.name === project);
-      const look = POSTER_ART[project];
-      if (index < 0 || !look) return; // a misspelt name, or no artwork: leave that poster out
+      if (index < 0) return; // a misspelt name, or a hidden project: leave that poster out
       const p = SITE.projects[index];
+      const look = ART.poster(p, index);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", "0 0 500 700");
       svg.setAttribute("aria-hidden", "true");
-      svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw(p)}`;
+      svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw()}`;
       const name = posterText("poster-name", look.y, look.ink, p.name);
       if (look.size) name.style.fontSize = `${look.size}px`;
       svg.append(name, posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
@@ -370,35 +328,6 @@
   // a swipe slide the next one in, and it jumps up to face you while the last lies down. The cursor nudges the others.
   // Drawn live with WebGL. Without WebGL the same buttons show the icons flat, all at once.
 
-  // The icons: 100 x 100 drawings. A project that isn't listed gets its first letter on one of ICON_SPARE's colours.
-  const line = (color, width, d) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  /** A logo in the middle of an icon: how much to scale it, and where its own middle is. */
-  const iconLogo = (logo, scale, x, y) => `<g transform="translate(50 50) scale(${scale}) translate(${-x} ${-y})">${logo}</g>`;
-  const ICON_ART = {
-    "Scoop": { bg: "#f7a98b", art: iconLogo(LOGOS.scoop, .146, 514, 514) },
-    "Kimi": { bg: "#f6eee3", art: iconLogo(LOGOS.kimi, 1.62, 54, 53.2) },
-    "Budgie": { bg: "#f5e889", art: iconLogo(LOGOS.budgie, .29, 124, 120) },
-    "Zenode": { bg: "#0b0b0f", art: iconLogo(LOGOS.zenode, 1.9, 32, 32) },
-    "Dailynx": { bg: "#0d4a36", art: iconLogo(LOGOS.dailynx, 1.02, 49.7, 51.3) },
-    "PricePilot": { bg: "#1f49ff", art: iconLogo(LOGOS.pricepilot, 1.5, 49.7, 49.6) },
-    "PinDrop": { bg: "#5b35f5", art: iconLogo(LOGOS.pindrop, .082, 450, 470) },
-    "NexRig": { bg: "#101014", art: iconLogo(LOGOS.nexrig, 1.22, 50, 52.5) },
-    "Gecko AI": { bg: "#0c0c0c", art: iconLogo(LOGOS.gecko.replace("#000", "#fff"), .096, 625, 630) },
-    "Slip": { bg: "#ff5a2b", art: iconLogo(LOGOS.slip, 1.05, 50, 50) },
-    "Arsenal Atlas": { bg: "#131417", art: iconLogo(LOGOS.arsenal, 3.3, 16, 16) },
-    "WindFox Studio": { bg: "#7fcfff", art: iconLogo(LOGOS.windfox, .0781, 512, 522) },
-    "MindKit": { bg: "#0a8fb0", art: iconLogo(LOGOS.mindkit, 1.04, 54, 54) },
-    "Caden": { bg: "#121316", art: iconLogo(LOGOS.caden, 1.35, 54, 54) },
-    "Zipp": { bg: "#6246d9", art: iconLogo(LOGOS.zipp, 1.2, 54, 54) },
-    "Legion Hub": { bg: "#f4f1ea", art: iconLogo(LOGOS.legion, 1.02, 50, 50) },
-    "PS2PC": { bg: "#14286b", art: iconLogo(LOGOS.ps2pc, 2.6, 12.5, 10) },
-    "Folio": { bg: "#4169f0", art: iconLogo(LOGOS.folio, 2.9, 12, 12) },
-    // No logo of their own yet
-    "CoreMonitor": { bg: "#0fa896", art: `${line("#fff", 8, "M14 54H32L42 28L56 76L66 54H74")}<circle cx="82" cy="54" r="7" fill="#d6ff5c"/>` },
-    "QR Generator": { bg: "#8fe6b8", art: '<path d="M22 22H62V62H22ZM32 32H52V52H32Z" fill="#0c2b1c" fill-rule="evenodd"/><path d="M38 38H46V46H38ZM68 22H78V32H68ZM68 42H78V62H68ZM22 68H32V78H22ZM42 68H62V78H42ZM68 68H78V78H68Z" fill="#0c2b1c"/>' },
-  };
-  const ICON_SPARE = [["#0088cc", "#fff"], ["#ffade4", "#5c0f3d"], ["#25a750", "#fff"], ["#fff570", "#000"]];
-
   const SHELF = {
     start: "PinDrop", // the project standing up when the page opens
     size: 0.86, thick: 0.24, // half an icon's width and depth; the picked one grows
@@ -533,8 +462,7 @@
 
   /** One icon as a square canvas. */
   async function paintIcon(p, i, size) {
-    const [spareBg, spareInk] = ICON_SPARE[i % ICON_SPARE.length];
-    const look = ICON_ART[p.name] || { bg: spareBg, letter: p.name[0], ink: spareInk };
+    const look = ART.icon(p, i);
     const c = el("canvas");
     c.width = c.height = size;
     const ctx = c.getContext("2d");
@@ -751,7 +679,7 @@
     const stage = list.closest(".shelf");
     const phone = window.matchMedia("(max-width: 720px)");
     const calm = () => reduceMotion || motionPaused;
-    let current = Math.max(0, SITE.projects.findIndex((p) => p.name === SHELF.start));
+    let current = Math.max(0, SITE.projects.findIndex((p) => (p.art || p.name) === SHELF.start));
 
     /* ----- The filter, the buttons and the words ----- */
     const filter = document.querySelector("[data-shelf-filter]");
@@ -2710,6 +2638,8 @@
   }
   function setupCopy() {
     document.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.dataset.copy = SITE.email;
+      btn.lastChild.textContent = ` ${SITE.email}`;
       btn.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(btn.dataset.copy);
@@ -3270,14 +3200,16 @@
     if (!box || !SITE.github) return;
     const calm = () => reduceMotion || motionPaused;
     const plural = (n, word) => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`;
-    const icon = (name) => {
-      const { bg, art } = ICON_ART[name] || { bg: "#000", art: "" };
-      return { bg, svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg>` };
-    };
-    const items = SITE.github.projects.map((item) => {
-      const project = SITE.projects.find((p) => p.name === item.project);
-      return { ...item, url: project.source, repo: project.source.split("/").pop() };
+    // Projects that are hidden, or without a link to their code, stay off the board
+    const items = SITE.github.projects.flatMap((item) => {
+      const index = SITE.projects.findIndex((p) => p.name === item.project && p.source);
+      if (index < 0) return [];
+      const { source } = SITE.projects[index];
+      const { bg, ink, letter, art } = ART.icon(SITE.projects[index], index);
+      const drawing = art || `<text class="icon-letter" x="50" y="78" text-anchor="middle" fill="${ink}">${letter.replace(/[&<]/g, "")}</text>`;
+      return [{ ...item, url: source, repo: source.split("/").pop(), bg, svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${drawing}</svg>` }];
     });
+    if (!items.length) return;
     let { days, repos } = SITE.github;
 
     const tile = (kind, title, tag = "div") => {
@@ -3445,12 +3377,10 @@
       top.node.setAttribute("aria-label", `Most starred: ${next.project}, ${plural(next.stars, "star")}. Open its code`);
       if (next === best) return;
       best = next;
-      const { bg, svg } = icon(next.project);
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16));
-      top.node.classList.toggle("is-dark", r * 0.3 + g * 0.59 + b * 0.11 < 140);
-      top.node.style.background = bg;
+      top.node.classList.toggle("is-dark", ART.isDark(next.bg));
+      top.node.style.background = next.bg;
       topName.textContent = next.project;
-      topArt.innerHTML = svg;
+      topArt.innerHTML = next.svg;
       outside(top.node, next.url);
     }
 
@@ -3480,11 +3410,10 @@
     const list = el("ul", "picks");
     pick.node.append(list);
     items.forEach((item, i) => {
-      const { bg, svg } = icon(item.project);
       const row = el("li"), link = el("a", "pick"), face = el("span", "pick-icon");
       row.style.setProperty("--i", String(i));
-      face.style.background = bg;
-      face.innerHTML = svg;
+      face.style.background = item.bg;
+      face.innerHTML = item.svg;
       link.append(face, el("span", "pick-name", item.project));
       link.setAttribute("aria-label", `${item.project}: ${item.does}`);
       outside(link, item.url);
@@ -4079,7 +4008,7 @@
     gl.uniform1f(uniform("uK"), k);
     const time = uniform("uT");
     const shadow = uniform("uShadow");
-    const layers = range(PIECES.shadowLayers).map((i) => [i * 2.4, Math.sqrt((i + 0.5) / PIECES.shadowLayers)]);
+    const layers = Array.from({ length: PIECES.shadowLayers }, (_, i) => [i * 2.4, Math.sqrt((i + 0.5) / PIECES.shadowLayers)]);
     const draw = (t) => {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(time, t);
@@ -4242,6 +4171,7 @@
       .to(cursors, { opacity: 0, scale: 0.6, duration: 0.4, stagger: 0.04 }, "+=0.4");
   }
 
+  if (draft) document.body.append(el("p", "draft-note", "Preview, not published"));
   renderPosters();
   setupHero();
   setupNameStretch();
