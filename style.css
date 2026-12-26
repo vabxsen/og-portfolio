@@ -538,6 +538,9 @@ body.is-loading { overflow: hidden; }
 .footer-bottom { padding: var(--pad) var(--side) 4.5rem; border-radius: var(--radius) var(--radius) 0 0; margin-bottom: 0; }
 .wordmark { display: block; width: 100%; height: auto; }
 .wordmark text { font-weight: 800; font-size: 170px; letter-spacing: -0.04em; fill: #000; }
+/* Small and quiet, at the very end of the page: beside the floating music button, or under the name on phones */
+.admin-link { position: absolute; right: 9.625rem; bottom: 1rem; padding: .625rem 1rem; border: .125rem solid transparent; border-radius: 12.5rem; background: var(--chip); font-size: .9375rem; letter-spacing: 0; transition: background .2s, color .2s; }
+.admin-link:hover { background: #000; color: #fff; }
 
 /* ============ Contact sheet ============ */
 /* Both pop-ups (contact form and project card) open centred below the navbar */
@@ -702,6 +705,8 @@ textarea.chat-field { max-height: 10rem; resize: none; }
   /* Open the menu leftwards from the button so it stays on screen */
   .menu-list { left: auto; right: 0; }
   .footer-bottom { padding-bottom: var(--pad); }
+  .admin-link { display: block; position: relative; inset: auto; width: fit-content; margin: 1rem 0 0 auto; }
+  .admin-link::after { content: ""; position: absolute; inset: -.25rem; } /* easier to tap */
   .navbar { height: 4rem; }
   /* Phones: the navbar stays and runs straight into the hero, and the name breaks onto two lines */
   .at-hero .navbar { border-radius: 0; }
