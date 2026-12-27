@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node admin/format.js",
+  "outputDirectory": ".",
   "headers": [
     {
       "source": "/(.*)",
