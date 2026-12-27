@@ -672,6 +672,7 @@ textarea.chat-field { max-height: 10rem; resize: none; }
 /* Pause / play all motion */
 .motion-toggle { position: fixed; left: 1rem; bottom: 1rem; z-index: 150; padding: .625rem 1rem; border-radius: 12.5rem; background: #fff; border: .125rem solid #000; font-size: .9375rem; letter-spacing: 0; transition: background .2s, color .2s; }
 .motion-toggle:hover { background: #000; color: #fff; }
+.is-away.say-hi-ring, .is-away .marquee-set { animation-play-state: paused; }
 .motion-paused .marquee-set, .motion-paused .talk-ring, .motion-paused .contact-pill::after, .motion-paused .contact-arrow::after { animation-play-state: paused !important; }
 
 /* Music on/off, bottom-right; the little bars bounce while it plays */

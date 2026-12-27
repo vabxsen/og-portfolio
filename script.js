@@ -33,6 +33,15 @@
     return node;
   }
 
+  /** Runs something heavy but invisible once the page has nothing better to do. */
+  const whenIdle = (run) => { if ("requestIdleCallback" in window) requestIdleCallback(run, { timeout: 3000 }); else setTimeout(run, 200); };
+
+  /** Calls `change(true)` shortly before `node` scrolls into view and `change(false)` once it has gone. */
+  function whileNear(node, change) {
+    if (!("IntersectionObserver" in window)) { change(true); return; }
+    new IntersectionObserver((entries) => change(entries[entries.length - 1].isIntersecting), { rootMargin: "200px 0px" }).observe(node);
+  }
+
   /** @param {{ live?: string, source?: string }} project */
   const primaryUrl = (project) => project.live || project.source;
 
@@ -346,6 +355,7 @@
     drag: 1.7, // how far you drag for each project
     twists: [0.12, -0.1, 0.09, -0.14, -0.1, 0.13, -0.08, 0.12, 0.08, -0.12],
     gravity: 42,
+    sun: [-0.4417, 0.8032, 0.4016], // where the light comes from
     maxPixels: 4.6e6,
     slowFrameMs: 26, // slower than this on average: draw fewer pixels
   };
@@ -362,7 +372,7 @@
     uniform vec3 across[COUNT], up[COUNT], face[COUNT];
     uniform vec3 tint[COUNT];
     const float THICK = ${(SHELF.thick / SHELF.size).toFixed(4)};
-    const vec3 SUN = vec3(-0.4417, 0.8032, 0.4016);
+    const vec3 SUN = vec3(${SHELF.sun.join(", ")});
     float corner(vec2 q, float h) { q = abs(q) - h * 0.54; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - h * 0.46; }
     float slab(vec3 p, vec4 s, vec3 x, vec3 y, vec3 z) {
       p -= s.xyz;
@@ -423,7 +433,7 @@
   const SHELF_ICON_FRAGMENT = `${SHELF_COMMON}
     uniform sampler2D picture;
     uniform vec3 oneTint, eye;
-    uniform float self;
+    uniform float near; // how many icons are close enough to darken this one: only those are in the lists
     varying vec3 at, facing; varying vec2 art; varying float front;
     vec3 sky(vec3 d, float blur) {
       float window_ = smoothstep(0.76 - blur, 0.76 + blur, dot(d, vec3(-0.473, 0.71, 0.521))) * 1.7;
@@ -435,7 +445,7 @@
       vec3 base = mix(oneTint, pow(texture2D(picture, vec2(art.x, 1.0 - art.y)).rgb, vec3(2.2)), smoothstep(0.12, 0.4, front));
       float sun = 0.0, hid = 0.0;
       for (int i = 0; i < COUNT; i++) {
-        if (abs(float(i) - self) < 0.5 || spot[i].w < 0.02) continue;
+        if (float(i) >= near) break;
         vec3 gap = spot[i].xyz - at;
         if (dot(gap, gap) > 30.0) continue;
         sun = max(sun, shade(at + n * 0.02, 0.0, spot[i], across[i], up[i], face[i]));
@@ -520,11 +530,24 @@
     return { points: new Float32Array(points), faces: new Uint16Array(faces) };
   }
 
+  /** Can icon `b` darken any part of icon `a`? The same sums as in the shaders, but for the balls round both icons,
+      so it never misses one. Without it every pixel would go through all the icons, which is far too much for a weak graphics chip. */
+  function shelfTouches(a, b) {
+    const gap = [b.x - a.x, b.y - a.y, b.z - a.z];
+    const [mine, its] = [a.half * 1.27, b.half * 1.27];
+    const far = Math.hypot(...gap);
+    if (far > mine + 5.5) return false;
+    if (far < mine + its + 2.05) return true; // near enough to dim the light round it
+    const along = gap[0] * SHELF.sun[0] + gap[1] * SHELF.sun[1] + gap[2] * SHELF.sun[2];
+    const way = (along + mine + its + 0.15) / 0.83; // the longest way from `a`, towards the sun, to `b`
+    return way > 0 && Math.sqrt(Math.max(0, far * far - along * along)) < mine + its + 0.15 + 0.17 * way;
+  }
+
   /** Everything that touches the graphics card. Returns null when WebGL isn't available. */
   function shelfPainter(canvas, count) {
     const gl = canvas.getContext("webgl", { alpha: false, antialias: true, powerPreference: "high-performance" });
     if (!gl) return null;
-    const names = ["view", "spot", "across", "up", "face", "tint", "one", "oneX", "oneY", "oneZ", "oneTint", "eye", "self", "picture", "patch_"];
+    const names = ["view", "spot", "across", "up", "face", "tint", "one", "oneX", "oneY", "oneZ", "oneTint", "eye", "near", "picture", "patch_"];
     const program = (vertex, fragment) => {
       const p = gl.createProgram();
       [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment.replace("NUM", String(count))]].forEach(([type, source]) => {
@@ -610,6 +633,7 @@
 
         gl.useProgram(icon.p);
         gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.CULL_FACE); // the sides facing away are never seen
         gl.bindBuffer(gl.ARRAY_BUFFER, points);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, faces);
         const place = gl.getAttribLocation(icon.p, "place");
@@ -620,19 +644,21 @@
         gl.vertexAttribPointer(normal, 3, gl.FLOAT, false, 24, 12);
         gl.uniformMatrix4fv(icon.at.view, false, view);
         gl.uniform3fv(icon.at.eye, eye);
-        gl.uniform4fv(icon.at.spot, flatten(icons.map((it) => [it.x, it.y, it.z, it.half])));
-        gl.uniform3fv(icon.at.across, flatten(icons.map((it) => it.axes[0])));
-        gl.uniform3fv(icon.at.up, flatten(icons.map((it) => it.axes[1])));
-        gl.uniform3fv(icon.at.face, flatten(icons.map((it) => it.axes[2])));
         gl.uniform1i(icon.at.picture, 0);
         gl.activeTexture(gl.TEXTURE0);
         icons.forEach((it, i) => {
           if (it.half <= 0.02 || !textures[i]) return;
           one(icon.at, it);
-          gl.uniform1f(icon.at.self, i);
+          const near = shown.filter((other) => other !== it && shelfTouches(it, other));
+          gl.uniform1f(icon.at.near, near.length);
+          if (near.length) {
+            gl.uniform4fv(icon.at.spot, flatten(near.map((o) => [o.x, o.y, o.z, o.half])));
+            [icon.at.across, icon.at.up, icon.at.face].forEach((list, axis) => gl.uniform3fv(list, flatten(near.map((o) => o.axes[axis]))));
+          }
           gl.bindTexture(gl.TEXTURE_2D, textures[i]);
           gl.drawElements(gl.TRIANGLES, shape.faces.length, gl.UNSIGNED_SHORT, 0);
         });
+        gl.disable(gl.CULL_FACE);
         gl.disableVertexAttribArray(place);
         gl.disableVertexAttribArray(normal);
       },
@@ -1111,7 +1137,8 @@
       for (let i = 0; i < steps; i++) move(dt / steps);
       paint();
       slow.push(gap);
-      if (slow.length > 50) {
+      const crawling = slow.length === 25 && slow.slice(5).sort((a, b) => a - b)[10] > SHELF.slowFrameMs * 2; // no need to wait for more
+      if (slow.length > 50 || crawling) {
         const average = slow.slice(5).reduce((t, v) => t + v, 0) / (slow.length - 5);
         slow = [];
         if (average > SHELF.slowFrameMs && quality > 0.5) { quality *= 0.8; aim(); paint(); }
@@ -1239,16 +1266,15 @@
       load();
     });
     section.prepend(canvas);
-    aim();
-    seat();
     const refit = () => {
       aim();
       seat();
       if (painter && ready && arrived) paint(); // a resized canvas is blank
       start();
     };
+    // Also calls refit once at the start, when the page has been laid out anyway. Measuring any earlier would lay it out twice
     if ("ResizeObserver" in window) { const ro = new ResizeObserver(refit); ro.observe(stage); ro.observe(section); }
-    else window.addEventListener("resize", refit);
+    else { refit(); window.addEventListener("resize", refit); }
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); ready = false; canvas.classList.remove("is-drawn"); });
     canvas.addEventListener("webglcontextrestored", () => { painter.build(); painter.built().then(load).then(start); });
     document.addEventListener("visibilitychange", () => { last = 0; start(); });
@@ -1373,6 +1399,11 @@
     });
   }
 
+  /** The moving bands and the turning ring stand still while they're off screen: they'd keep a slow phone busy for nothing */
+  function restMarquees() {
+    document.querySelectorAll(".marquee, .say-hi-ring").forEach((node) => whileNear(node, (near) => node.classList.toggle("is-away", !near)));
+  }
+
   /* ---------- What I Build: big 3D keys, one per kind of project ---------- */
   // The pieces come from tools/keys.html: the empty board, and for each key its cut-outs and light maps. Everything here
   // is placed with the camera they were drawn with, so a key can move through the scene and still look right.
@@ -1489,8 +1520,8 @@
     return sounds;
   }
 
-  // One sound engine for every section. Starting it can hold the page up for a tenth of a second, so that happens while
-  // the page loads, behind the black start, and not on the visitor's first click. It sleeps until they click something
+  // One sound engine for every section. Starting it can hold the page up for a tenth of a second, and longer on a slow
+  // phone, so that happens in a quiet moment after the intro, or else on the visitor's first click. It sleeps until then
   const engine = { audio: null, out: null, allowed: false, awake: new Set() }; // awake: the sections on screen
   function startEngine() {
     if (engine.audio) return true;
@@ -1520,7 +1551,7 @@
   function setupSounds(home, kit) {
     const silent = { load() {}, play() {}, rest() {} };
     if (!(window.AudioContext || window.webkitAudioContext) || !window.OfflineAudioContext) return silent;
-    if (soundOn) startEngine();
+    heroBuilt.then(() => whenIdle(() => { if (soundOn) startEngine(); }));
     let sounds = {};
     let missed = null; // a press made before the browser allowed sound
 
@@ -1635,6 +1666,38 @@
     }
     const breathe = () => new Promise((done) => setTimeout(done)); // let the page scroll between pieces
 
+    // The pieces are cut out in the background, by keys-worker.js. Browsers that can't do that do it here, one at a time
+    let cutter = null;
+    let asked = 0;
+    let cutting = Promise.resolve();
+    const answers = new Map();
+    function hireCutter() {
+      if (cutter !== null) return;
+      const quit = () => { cutter = false; answers.forEach((answer) => answer()); answers.clear(); };
+      try {
+        cutter = new Worker("keys-worker.js");
+        cutter.onmessage = ({ data }) => { answers.get(data.id)?.(data.pieces); answers.delete(data.id); };
+        cutter.onerror = quit;
+      } catch { quit(); }
+    }
+    /** Parts of a picture, each [x, y, width, height] and resized by `k`. */
+    async function cutUp(src, parts, k) {
+      hireCutter();
+      if (cutter) {
+        const cuts = parts.map((part) => [...part, ...part.slice(2).map((v) => Math.max(1, Math.round(v * k)))]);
+        const pieces = await new Promise((answer) => { answers.set(++asked, answer); cutter.postMessage({ id: asked, src: new URL(src, document.baseURI).href, cuts }); });
+        if (pieces) return pieces;
+      }
+      cutting = cutting.catch(() => {}).then(async () => {
+        const img = await picture(src);
+        const pieces = [];
+        for (const part of parts) pieces.push(await crop(img, ...part, k));
+        await breathe();
+        return pieces;
+      });
+      return cutting;
+    }
+
     function piece(w, h, paint) {
       const c = el("canvas");
       c.width = Math.max(1, Math.ceil(w));
@@ -1718,11 +1781,11 @@
     async function load() {
       const layouts = phone.matches ? KEY_PAIRS : KEY_ROW;
       try {
-        const next = await Promise.all(layouts.map(async (layout) => {
-          const all = (kind) => Promise.all(Array.from({ length: layout.count }, (_, n) => picture(`assets/keys/${layout.name}-${kind}-${n + 1}.webp?v=${KEY_VERSION}`)));
-          const [base, cutouts, lights] = await Promise.all([picture(`assets/keys/${layout.name}-board.webp?v=${KEY_VERSION}`), all("key"), all("light")]);
-          return { layout, base, cutouts, lights };
-        }));
+        const next = layouts.map((layout) => {
+          const file = (name) => `assets/keys/${layout.name}-${name}.webp?v=${KEY_VERSION}`;
+          const all = (kind) => Array.from({ length: layout.count }, (_, n) => file(`${kind}-${n + 1}`));
+          return { layout, base: file("board"), cutouts: all("key"), lights: all("light") };
+        });
         await document.fonts.ready;
         if (layouts !== (phone.matches ? KEY_PAIRS : KEY_ROW)) return; // the screen changed size meanwhile
         boards = next;
@@ -1739,16 +1802,16 @@
       const k = (width / layout.w) * sharp;
       const unit = ((KEY_LENS * layout.zoom) / KEY_DISTANCE) * k;
       const made = { k, unit, lip: keyPoint(layout, 0, 0, -KEY_SLOT).y * k, keys: [] };
-      made.ground = await crop(base, 0, 0, layout.w, layout.h, k);
+      const rows = (count) => Array.from({ length: count }, (_, row) => [0, row * layout.h, layout.cell, layout.h]);
+      const [[ground], ...art] = await Promise.all([
+        cutUp(base, [[0, 0, layout.w, layout.h]], k),
+        ...cutouts.map((src, n) => Promise.all([cutUp(src, rows(2), k), cutUp(lights[n], rows(4), k)]).then((cells) => cells.flat())),
+      ]);
+      made.ground = ground;
       for (let n = 0; n < layout.count; n++) {
         const x = (n - (layout.count - 1) / 2) * KEY_PITCH;
         const home = keyPoint(layout, x, 0.3, 0);
-        const cells = [];
-        for (const [img, count] of [[cutouts[n], 2], [lights[n], 4]]) {
-          for (let row = 0; row < count; row++) cells.push(await crop(img, 0, row * layout.h, layout.cell, layout.h, k));
-          await breathe();
-        }
-        const [white, pink, shadow, pressed, fromLeft, fromRight] = cells;
+        const [white, pink, shadow, pressed, fromLeft, fromRight] = art[n];
         made.keys.push({ x, left: (Math.round(home.x) - layout.cell / 2) * k, homeX: home.x * k, homeY: home.y * k, white, pink, shadow, pressed, fromLeft, fromRight, apps: [] });
         const service = SITE.services[layout.first + n];
         if (!service) continue;
@@ -2252,6 +2315,8 @@
     const pupils = eyes.map((eye) => eye.querySelector("[data-pupil]"));
     let lastPointer = 0;
     let frame = 0;
+    let near = false;
+    let missed = null; // where on the page the cursor went while they were off screen
 
     // Move each pupil toward a screen point, capped so it stays inside the white
     const lookAt = (x, y) => {
@@ -2268,21 +2333,27 @@
 
     window.addEventListener("pointermove", (e) => {
       lastPointer = Date.now();
+      if (!near) { missed = { x: e.clientX, y: e.pageY }; return; }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => lookAt(e.clientX, e.clientY));
     }, { passive: true });
     window.addEventListener("pointerdown", (e) => { lastPointer = Date.now(); lookAt(e.clientX, e.clientY); }, { passive: true });
+    whileNear(svg, (now) => {
+      near = now;
+      if (near && missed) lookAt(missed.x, missed.y - scrollY);
+      missed = null;
+    });
 
     if (reduceMotion) return;
     // With no pointer for a while (phones, keyboard users), glance around on their own
     setInterval(() => {
-      if (motionPaused || Date.now() - lastPointer < IDLE_GLANCE_MS) return;
+      if (!near || motionPaused || Date.now() - lastPointer < IDLE_GLANCE_MS) return;
       const r = svg.getBoundingClientRect();
       const angle = Math.random() * Math.PI * 2;
       lookAt(r.left + r.width / 2 + Math.cos(angle) * 400, r.top + r.height / 2 + Math.sin(angle) * 400);
     }, IDLE_GLANCE_MS);
     setInterval(() => {
-      if (motionPaused) return;
+      if (!near || motionPaused) return;
       eyes.forEach((eye) => eye.classList.add("blink"));
       setTimeout(() => eyes.forEach((eye) => eye.classList.remove("blink")), 160);
     }, BLINK_MS);
@@ -2589,8 +2660,10 @@
   function setupShake() {
     if (!hasGsap || reduceMotion) return;
     const target = document.querySelector(".since");
+    let near = false;
+    whileNear(target, (now) => { near = now; });
     setInterval(() => {
-      if (motionPaused) return;
+      if (!near || motionPaused) return;
       gsap.timeline().to(target, { x: 20, duration: 0.1 }).to(target, { x: -20, duration: 0.1 })
         .to(target, { x: 20, duration: 0.1 }).to(target, { x: -20, duration: 0.1 })
         .to(target, { x: 20, duration: 0.1 }).to(target, { x: 0, duration: 0.1 });
@@ -2602,16 +2675,28 @@
   function setupScroll() {
     if (typeof Lenis !== "undefined" && !reduceMotion) {
       lenis = new Lenis({ lerp: 0.1, smoothWheel: true });
-      const raf = (t) => { lenis.raf(t); requestAnimationFrame(raf); };
-      requestAnimationFrame(raf);
+      // It only gets frames while it's gliding. Otherwise it would keep the page busy all the time, even at rest
+      let raf = 0;
+      let gap = 1000 / 60; // between two frames on this screen
+      const glide = (t) => {
+        if (lenis.time) gap = Math.min(50, Math.max(1, t - lenis.time));
+        else lenis.time = t - gap; // as if it had been running all along
+        lenis.raf(t);
+        raf = lenis.animate.isRunning ? requestAnimationFrame(glide) : 0;
+        if (!raf) lenis.time = 0;
+      };
+      lenis.wake = () => { if (!raf && lenis.animate.isRunning) raf = requestAnimationFrame(glide); };
+      window.addEventListener("wheel", lenis.wake, { passive: true });
     }
+  }
+  function setupAnchors() {
     document.querySelectorAll('a[href^="#"]').forEach((a) => {
       a.addEventListener("click", (e) => {
         const target = document.querySelector(a.getAttribute("href"));
         if (!target) return;
         e.preventDefault();
         closeMenu();
-        if (lenis) lenis.scrollTo(target, { offset: NAV_OFFSET * grown() });
+        if (lenis) { lenis.scrollTo(target, { offset: NAV_OFFSET * grown() }); lenis.wake(); }
         else window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY + NAV_OFFSET * grown() });
       });
     });
@@ -3362,7 +3447,8 @@
     const box = document.querySelector("[data-board]");
     if (!box || !SITE.github) return;
     const calm = () => reduceMotion || motionPaused;
-    const plural = (n, word) => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`;
+    const written = new Intl.NumberFormat("en"); // made once: making one takes far longer than using it
+    const plural = (n, word) => `${written.format(n)} ${word}${n === 1 ? "" : "s"}`;
     // Projects that are hidden, or without a link to their code, stay off the board
     const items = SITE.github.projects.flatMap((item) => {
       const index = SITE.projects.findIndex((p) => p.name === item.project && p.source);
@@ -3387,7 +3473,11 @@
     /** A number that counts up when its tile is first seen, and glides on if a newer one comes in */
     function counter(node) {
       let shown = 0, goal = 0, raf = 0, seen = false;
-      const put = (n) => { shown = n; node.textContent = Math.round(n).toLocaleString("en"); };
+      const put = (n) => {
+        shown = n;
+        const text = written.format(Math.round(n));
+        if (node.textContent !== text) node.textContent = text;
+      };
       const run = () => {
         cancelAnimationFrame(raf);
         if (calm()) { put(goal); return; }
@@ -3460,7 +3550,9 @@
       };
       requestAnimationFrame(step);
     }
-    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(months); else window.addEventListener("resize", fit);
+    let fitted = false; // the observer calls fit for the first time, once the page has been laid out
+    if ("ResizeObserver" in window) new ResizeObserver(() => { fitted = true; fit(); }).observe(months);
+    else { fitted = true; window.addEventListener("resize", fit); }
     function drawDays() {
       const { until, counts } = days;
       const first = new Date(`${until}T00:00:00Z`);
@@ -3478,8 +3570,7 @@
           month = date.getUTCMonth();
           starts.push([Math.floor(i / 7), date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })]);
         }
-        const on = date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
-        return { level: BOARD.steps.filter((step) => count >= step).length, tip: `${count ? plural(count, "update") : "No updates"} on ${on}` };
+        return { level: BOARD.steps.filter((step) => count >= step).length, count, date };
       });
       // A month's name goes under its first full week, unless the next month or the edge is too close to leave room
       starts.forEach(([week, name], i) => {
@@ -3488,7 +3579,7 @@
         label.style.gridColumnStart = String(week + 1);
         months.append(label);
       });
-      fit();
+      if (fitted) fit();
       const sum = counts.reduce((a, b) => a + b, 0);
       totalCount.set(sum);
       grid.setAttribute("aria-label", `${plural(sum, "update")} on GitHub in the last ${weeks} weeks, on ${plural(counts.filter(Boolean).length, "day")}`);
@@ -3502,7 +3593,8 @@
       paint();
       tip.classList.toggle("is-on", pointed >= 0);
       if (pointed < 0) return;
-      tip.textContent = squares[i].tip;
+      const { count, date } = squares[i];
+      tip.textContent = `${count ? plural(count, "update") : "No updates"} on ${date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}`;
       const half = tip.offsetWidth / 2, middle = at.left - from.left + space + week * pitch + cell / 2;
       tip.style.left = `${Math.min(from.width - half - 8, Math.max(half + 8, middle)) - activity.node.clientLeft}px`;
       tip.style.top = `${at.top - from.top + space + day * pitch - activity.node.clientTop}px`;
@@ -4349,7 +4441,7 @@
   renderSayHi();
   setupCraft();
   setupMenu();
-  setupScroll();
+  setupAnchors();
   setupCopy();
   setupContact();
   setupProjectSheet();
@@ -4360,6 +4452,9 @@
   setupMusic();
   setupPhoneControls();
   setupEyes();
+  restMarquees();
+  // Everything is on the page now. What measures it comes last, so the browser lays it out once and not after every change
+  setupScroll();
   setupDotPortrait();
   runIntro();
   setupCtaSwarm();
