@@ -750,6 +750,16 @@
       sound.play(name, 0, Math.min(1, loud), pitch);
     }
 
+    // Under the shelf: the name on the left, the arrows with "09 / 20" in the middle, the links on the right
+    const words = el("div", "shelf-words");
+    words.setAttribute("aria-live", "polite");
+    const nav = el("div", "shelf-nav");
+    nav.setAttribute("role", "group");
+    const count = el("span", "shelf-count");
+    count.setAttribute("aria-hidden", "true");
+    const links = el("div", "shelf-actions");
+    info.append(words, nav, links);
+
     let swap = 0;
     function describe(now) {
       const p = SITE.projects[current];
@@ -759,13 +769,13 @@
         b.tabIndex = i === current || stage.classList.contains("is-flat") ? 0 : -1; // one stop for the Tab key; the arrow keys do the rest
       });
       const fill = () => {
-        const actions = el("div", "shelf-actions");
-        actions.appendChild(openProjectButton("Open project", current, "shelf-open"));
-        if (p.live) actions.appendChild(externalLink(p.liveLabel || "Live", p.live));
-        if (p.source) actions.appendChild(externalLink("Source", p.source));
+        const actions = [openProjectButton("Open project", current, "shelf-open")];
+        if (p.live) actions.push(externalLink(p.liveLabel || "Live", p.live));
+        if (p.source) actions.push(externalLink("Source", p.source));
         const name = el("h3", "", p.name);
         name.style.setProperty("--letters", p.name.length); // long names get smaller on phones, to stay on one line
-        info.replaceChildren(name, el("p", "", p.tagline), actions);
+        words.replaceChildren(name, el("p", "", p.tagline));
+        links.replaceChildren(...actions);
         info.classList.remove("is-swapping");
       };
       clearTimeout(swap);
@@ -785,15 +795,15 @@
       const vis = visible();
       pick(rows.indexOf(vis[(vis.indexOf(rows[current]) + by + vis.length) % vis.length]));
     }
-    const arrows = [["Previous project", -1, "M19 12H5M11 6l-6 6 6 6"], ["Next project", 1, "M5 12h14M13 6l6 6-6 6"]].map(([label, by, d]) => {
+    const [back, next] = [["Previous project", -1, "M19 12H5M11 6l-6 6 6 6"], ["Next project", 1, "M5 12h14M13 6l6 6-6 6"]].map(([label, by, d]) => {
       const b = el("button", `shelf-arrow ${by < 0 ? "is-back" : "is-next"}`);
       b.type = "button";
       b.setAttribute("aria-label", label);
       b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
       b.addEventListener("click", () => step(by));
-      stage.appendChild(b);
       return b;
     });
+    nav.append(back, count, next);
 
     /* ----- The icons and how they move ----- */
     const FLAT = -Math.PI / 2;
@@ -825,7 +835,9 @@
       const vis = icons.map((_, i) => i).filter((i) => !isOut(i));
       const n = vis.length;
       const middle = vis.indexOf(current);
-      arrows.forEach((b) => { b.hidden = n < 2; });
+      nav.hidden = n < 2;
+      count.textContent = [middle + 1, n].map((x) => String(x).padStart(2, "0")).join(" / ");
+      nav.setAttribute("aria-label", `Project ${middle + 1} of ${n}`);
       vis.forEach((i, k) => {
         const it = icons[i];
         const due = it.d - by; // where sliding would take it

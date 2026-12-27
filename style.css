@@ -99,10 +99,10 @@ body.is-loading { overflow: hidden; }
 
 /* Contact button: white pill + round arrow, black ring that turns into a spinning pink gradient on hover */
 @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
-.contact-btn { display: flex; align-items: center; height: 3rem; }
+.contact-btn { display: flex; align-items: center; gap: .75rem; height: 3rem; } /* their outlines stand .125rem outside, so .5rem shows */
 /* isolation keeps the ring (::after) under the fill (::before) and both under the label */
 .contact-pill, .contact-arrow { --fill: #fff; position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; line-height: 1; letter-spacing: -0.01em; }
-.contact-pill { padding: .75rem 1rem; border-radius: 12.5rem; margin-right: .125rem; }
+.contact-pill { padding: .75rem 1rem; border-radius: 12.5rem; }
 .contact-arrow { padding: .75rem; border-radius: 50%; }
 .contact-arrow svg { width: 1.5rem; height: 1.5rem; }
 .contact-pill::after, .contact-arrow::after { content: ""; position: absolute; z-index: -2; top: 50%; left: 50%; width: calc(100% + .25rem); height: calc(100% + .25rem); border-radius: 12.5rem; transform: translate(-50%, -50%); background: #000; }
@@ -317,12 +317,19 @@ body.is-loading { overflow: hidden; }
 .shelf-list { list-style: none; }
 .shelf-icon { position: absolute; border-radius: 24%; }
 .shelf:not(.is-flat) .shelf-icon { pointer-events: none; }
-/* The arrows sit on both sides of the project's name, right under the shelf */
-.shelf-arrow { position: absolute; top: calc(100% + 1rem); display: grid; place-items: center; width: 3.75rem; height: 3.75rem; border: .125rem solid #000; border-radius: 50%; background: #fff; pointer-events: auto; transition: background .2s, color .2s; }
-.shelf-arrow.is-back { left: max(1.25rem, 50% - 29.375rem); }
-.shelf-arrow.is-next { right: max(1.25rem, 50% - 29.375rem); }
+/* The row under the shelf: the project's name on the left, the arrows right below the picked icon, its links on the right */
+.shelf-info { display: grid; grid-template: "words nav links" / minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 1.5rem; padding: 2.25rem var(--side) 0; }
+.shelf-words { grid-area: words; justify-self: start; }
+.shelf-nav { grid-area: nav; display: flex; align-items: center; }
+.shelf-nav[hidden], .projects:has(.is-flat) .shelf-nav { display: none; }
+.shelf-count { width: 7rem; text-align: center; font-size: 1.375rem; font-weight: 500; line-height: 1; white-space: nowrap; }
+.shelf-actions { grid-area: links; justify-self: end; display: flex; flex-wrap: wrap; gap: .5rem; }
+.shelf-words, .shelf-actions { transition: opacity .16s, transform .16s; }
+.shelf-info.is-swapping :is(.shelf-words, .shelf-actions) { opacity: 0; transform: translateY(.5rem); }
+.shelf-info h3 { font-size: clamp(3rem, 4.4vw, 4.5rem); line-height: 1; letter-spacing: -0.02em; font-weight: 700; }
+.shelf-info p { margin-top: .375rem; font-size: clamp(1.125rem, 1.5vw, 1.375rem); line-height: 1.2; letter-spacing: -0.01em; color: var(--ink-64); }
+.shelf-arrow { display: grid; place-items: center; width: 3.75rem; height: 3.75rem; border: .125rem solid #000; border-radius: 50%; background: #fff; transition: background .2s, color .2s; }
 .shelf-arrow:hover { background: #000; color: #fff; }
-.shelf-arrow[hidden], .is-flat .shelf-arrow { display: none; }
 .shelf-arrow svg { width: 1.625rem; height: 1.625rem; }
 .work-row[hidden] { display: none; }
 /* Browsers without WebGL get the same icons, flat */
@@ -332,16 +339,15 @@ body.is-loading { overflow: hidden; }
 .is-flat .shelf-icon canvas { display: block; width: 100%; height: 100%; }
 .is-flat .shelf-icon[aria-pressed="true"] { box-shadow: 0 0 0 .25rem #fff, 0 0 0 .5rem #000; }
 
-.shelf-info { display: flex; flex-direction: column; align-items: center; padding: 0 var(--side); text-align: center; }
-.shelf-info > * { transition: opacity .16s, transform .16s; }
-.shelf-info.is-swapping > * { opacity: 0; transform: translateY(.5rem); }
-.shelf-info h3 { font-size: clamp(4rem, 6.4vw, 6.5rem); line-height: .95; letter-spacing: -0.02em; font-weight: 800; }
-.shelf-info p { margin-top: .625rem; font-size: 1.625rem; line-height: 1.1; letter-spacing: -0.01em; color: var(--ink-64); }
-.shelf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.375rem; }
 .shelf-actions a, .shelf-open { padding: .75rem 1.25rem; border-radius: 12.5rem; border: .125rem solid #000; background: #fff; font-size: 1.25rem; letter-spacing: -0.01em; white-space: nowrap; transition: background .2s, color .2s; }
 .shelf-open { background: #000; color: #fff; }
 .shelf-actions a:hover { background: #000; color: #fff; }
 .shelf-open:hover { background: var(--magenta); border-color: var(--magenta); }
+/* No room for all three side by side: the links go under the name */
+@media (max-width: 1260px) {
+  .shelf-info { grid-template: "words nav" "links links" / minmax(0, 1fr) auto; }
+  .shelf-actions { justify-self: start; margin-top: 1.25rem; }
+}
 /* end of Work */
 
 /* ============ Journey timeline ============ */
@@ -810,12 +816,17 @@ textarea.chat-field { max-height: 10rem; resize: none; }
   .shelf-filter { margin-left: -.25rem; gap: .125rem; }
   .shelf-filter button { font-size: 1.0625rem; padding: .6875rem min(.6875rem, 2.7vw); }
   .shelf { height: 86vw; }
-  .shelf-arrow { top: auto; bottom: 0; width: 3rem; height: 3rem; }
+  /* The arrows and the count stand at the foot of the shelf, under the picked icon */
+  .shelf-info { grid-template: "nav" "words" "links" / minmax(0, 1fr); padding-top: 0; }
+  .shelf-nav { justify-content: space-between; margin-top: -3rem; }
+  .shelf-arrow { width: 3rem; height: 3rem; }
+  .shelf-count { width: auto; font-size: 1.125rem; }
+  .shelf-words { margin-top: 1rem; }
   .is-flat .shelf-icon { width: 4.5rem; height: 4.5rem; } .shelf.is-flat { height: auto; padding: 1.75rem 1rem; } .is-flat .shelf-list { gap: .75rem; }
-  .shelf-info h3 { font-size: min(3.75rem, (100vw - 2.5rem) / var(--letters, 1) / .54); line-height: 3.5625rem; white-space: nowrap; }
-  .shelf-info p { font-size: 1.25rem; margin-top: .5rem; }
-  .shelf-actions { margin-top: 1.125rem; gap: .375rem; }
-  .shelf-actions a, .shelf-open { font-size: 1rem; padding: .6875rem .8125rem; }
+  .shelf-info h3 { font-size: min(3.25rem, (100vw - 2.5rem) / var(--letters, 1) / .54); line-height: 3.25rem; white-space: nowrap; }
+  .shelf-info p { font-size: min(1.1875rem, 4.8vw); margin-top: .25rem; }
+  .shelf-actions { margin-top: 1.125rem; gap: min(.375rem, 1.4vw); }
+  .shelf-actions a, .shelf-open { font-size: min(1rem, 4.1vw); padding: .6875rem min(.8125rem, 3.2vw); }
   .ticker p { font-size: 1.125rem; }
   /* Phones: the chat fills the space below the navbar. Fields stay at 16px+ so iOS doesn't zoom in on them */
   .contact-sheet { height: 100%; }
@@ -833,7 +844,7 @@ textarea.chat-field { max-height: 10rem; resize: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .marquee-set, .talk-ring, .say-hi-ring, .eq i, .bubble { animation: none !important; }
-  .shelf-info > *, .shelf-filter button { transition: none; }
+  .shelf-words, .shelf-actions, .shelf-filter button { transition: none; }
   .board *, .oss-arrow { transition: none; }
   .navbar, .poster svg { transition: none; }
   .intro { display: none; }
