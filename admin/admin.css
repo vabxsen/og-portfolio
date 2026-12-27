@@ -126,7 +126,7 @@ input:focus, textarea:focus { background: #fff; outline: .1875rem solid var(--pi
 .shots li { display: grid; gap: .25rem; align-content: start; padding: .75rem; border-radius: 1.25rem; background: var(--soft); } .shots .pick select { background: #fff; }
 .shot { display: grid; place-items: center; height: 14rem; } .shot img { display: block; max-width: 100%; max-height: 14rem; border-radius: .5rem; object-fit: contain; }
 .shot-phone img { border: .25rem solid #000; border-radius: 1rem; } .shot-browser img { border-top: .75rem solid #1c1c1e; } .shot-icon img { max-height: 8rem; border-radius: 27%; }
-.shot-tools { display: flex; justify-content: center; } .shot-tools .is-on { color: var(--pink); } .shot-tools .is-on svg { fill: currentColor; } .shots li.is-dragged { background: var(--soft-2); }
+.shot-tools { display: flex; justify-content: center; } .shots li.is-dragged { background: var(--soft-2); }
 .shots .shot-new { padding: 0; background: none; } .shot-new button { display: grid; place-content: center; justify-items: center; gap: .25rem; width: 100%; height: 100%; min-height: 12rem; border: .125rem dashed rgba(0, 0, 0, .25); border-radius: 1.25rem; transition: background .2s, border-color .2s; }
 .shot-new button:hover, .is-over .shot-new button { border-color: var(--pink); background: #fdeef8; } .shot-new small { font-size: .9375rem; color: var(--quiet); } .shot-new .ico { font-size: 1.5rem; }
 .form-end { margin-top: 2.5rem; } .form-end .quiet { padding-left: 0; }

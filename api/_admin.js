@@ -42,7 +42,7 @@ const asks = {
     if (problems.length) throw new Refusal(422, "Some things need fixing first", { problems });
     const text = FORMAT.update(now.text, content);
     if (text === now.text) return now;
-    const used = new Set(content.projects.flatMap((p) => [...(p.gallery || []), ...(p.cover ? [p.cover] : [])].map((shot) => shot.src)));
+    const used = new Set(content.projects.flatMap((p) => (p.gallery || []).map((shot) => shot.src)));
     const kept = pictures.filter(({ path, id }) => PICTURE.test(path) && /^[0-9a-f]{40}$/.test(id) && used.has(path));
     await store.save({ text, pictures: kept, from: now, changes: FORMAT.changes(FORMAT.editable(FORMAT.parse(now.text)), content) });
     return { text, version: versionOf(text.replace(/\r\n/g, "\n")) };

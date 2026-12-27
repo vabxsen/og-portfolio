@@ -343,7 +343,7 @@
   // Drawn live with WebGL. Without WebGL the same buttons show the icons flat, all at once.
 
   const SHELF = {
-    start: "PinDrop", // the project standing up when the page opens
+    start: "Gecko AI", // the project standing up when the page opens
     size: 0.86, thick: 0.24, // half an icon's width and depth; the picked one grows
     // `span`: how zoomed in it is for the width, `rows`: how much of the floor fits in the height, `middle`: where its middle is
     lens: {
@@ -484,6 +484,7 @@
     ctx.fillStyle = look.bg;
     ctx.fillRect(0, 0, size, size);
     if (look.letter) {
+      try { await document.fonts.load('900 40px "Archivo Expanded"', "g"); } catch { /* the fallback font draws the letter */ }
       ctx.fillStyle = look.ink;
       ctx.font = `900 ${size * 0.84}px "Archivo Expanded", sans-serif`;
       ctx.textAlign = "center";
@@ -1241,7 +1242,6 @@
     arrange(0);
     const size = () => ((window.devicePixelRatio || 1) > 1.4 && !phone.matches ? 1024 : 512);
     async function load() {
-      try { await document.fonts.load('900 40px "Archivo Expanded"', "g"); } catch { /* the fallback font draws the letter */ }
       for (let i = 0; i < icons.length; i++) {
         const { canvas: art, bg } = await paintIcon(SITE.projects[i], i, painter ? size() : 256);
         if (!painter) { art.setAttribute("aria-hidden", "true"); buttons[i].appendChild(art); continue; }
@@ -1708,74 +1708,30 @@
       return c;
     }
 
-    // The projects that fly out of a key, as little phones, browser windows and app icons. A project without a picture gets
-    // its name on a tile when the key would look empty without it
-    function appList(service) {
-      const mine = SITE.projects.filter((p) => p.cats.includes(service.cat));
-      const apps = mine.filter((p) => p.cover).slice(0, 3).map((p) => ({ kind: p.cover.kind, src: p.cover.src }));
-      mine.filter((p) => !p.cover).slice(0, Math.max(0, 2 - apps.length)).forEach((p) => apps.push({ kind: "tile", name: p.name }));
-      return apps;
-    }
-    const APP_SIZE = { phone: [0.86, 1.84], browser: [1.62, 1.12], icon: [0.98, 0.98], tile: [1.12, 0.98] };
-    const APP_SPOTS = { 1: [[0, 0.1, -5]], 2: [[-0.56, 0, -9], [0.56, 0.08, 8]], 3: [[-0.86, -0.12, -12], [0.86, -0.12, 12], [0, 0.14, 1]] };
-    const APP_RISE = 0.92; // how far their tops rise past the top of the key
+    // Holding a key down shows the first projects of its kind: their logos pop up above it, all one size, side by side
+    const LOGO = { most: 3, size: 0.72, gap: 0.16, y: -1.5 };
 
     async function makeApps(service, unit) {
-      const found = await Promise.all(appList(service).map((a) => (a.src ? picture(a.src).then((img) => ({ ...a, img }), () => null) : a)));
-      const apps = found.filter(Boolean);
-      return apps.map((a, n) => {
-        const [w, h] = APP_SIZE[a.kind] || APP_SIZE.icon;
-        const [x, lift, turn] = APP_SPOTS[apps.length][n];
-        const pad = 0.16;
-        const art = piece((w + pad * 2) * unit, (h + pad * 2) * unit, (ctx) => {
+      const mine = SITE.projects.filter((p) => p.cats.includes(service.cat)).slice(0, LOGO.most);
+      const logos = await Promise.all(mine.map((p) => paintIcon(p, SITE.projects.indexOf(p), Math.ceil(LOGO.size * unit)).catch(() => null)));
+      const around = 0.2; // room for the shadow
+      const full = LOGO.size + around * 2;
+      return logos.filter(Boolean).map(({ canvas: logo, bg }, n, { length }) => {
+        const art = piece(full * unit, full * unit, (ctx) => {
           ctx.scale(unit, unit);
-          ctx.translate(pad, pad);
-          const shape = (inset, r) => { ctx.beginPath(); ctx.roundRect(inset, inset, w - inset * 2, h - inset * 2, r); };
-          ctx.shadowColor = "rgba(0, 0, 0, .3)";
-          ctx.shadowBlur = 0.12 * unit;
-          ctx.shadowOffsetY = 0.05 * unit;
-          ctx.fillStyle = a.kind === "tile" ? "#fff570" : "#111";
-          shape(0, a.kind === "browser" ? 0.08 : a.kind === "phone" ? 0.17 : 0.24);
+          ctx.beginPath();
+          ctx.roundRect(around, around, LOGO.size, LOGO.size, LOGO.size * 0.24);
+          ctx.shadowColor = "rgba(0, 0, 0, .26)";
+          ctx.shadowBlur = 0.13 * unit;
+          ctx.shadowOffsetY = 0.055 * unit;
+          ctx.fillStyle = bg;
           ctx.fill();
           ctx.shadowColor = "transparent";
-          if (a.kind === "tile") {
-            ctx.fillStyle = "#000";
-            ctx.font = `700 0.33px "Fredoka", sans-serif`;
-            a.name.split(" ").slice(0, 2).forEach((word, line) => ctx.fillText(word, 0.13, 0.42 + line * 0.32, w - 0.26));
-            return;
-          }
-          const bar = a.kind === "browser" ? 0.12 : 0;
-          const inset = a.kind === "phone" ? 0.045 : 0;
-          ctx.save();
-          shape(inset, a.kind === "browser" ? 0.08 : a.kind === "phone" ? 0.13 : 0.24);
           ctx.clip();
-          // Fill the screen from the top, cropping whatever doesn't fit
-          const sw = w - inset * 2;
-          const sh = h - inset * 2 - bar;
-          const fit = Math.max(sw / a.img.width, sh / a.img.height);
-          ctx.drawImage(a.img, inset + (sw - a.img.width * fit) / 2, inset + bar, a.img.width * fit, a.img.height * fit);
-          ctx.restore();
-          if (bar) {
-            ["#ff5f57", "#febc2e", "#28c840"].forEach((c, d) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0.08 + d * 0.075, 0.06, 0.024, 0, 7); ctx.fill(); });
-          }
+          ctx.drawImage(logo, around, around, LOGO.size, LOGO.size);
         });
-        return { art, w: w + pad * 2, h: h + pad * 2, half: w / 2, tall: h, x, y: -(1.09 + APP_RISE + lift - h / 2), turn: (turn * Math.PI) / 180, delay: n * 0.05, s: 0, v: 0, phase: n * 1.9 };
+        return { art, w: full, h: full, half: LOGO.size / 2, tall: LOGO.size, x: (n - (length - 1) / 2) * (LOGO.size + LOGO.gap), y: LOGO.y, delay: n * 0.06, s: 0, v: 0, phase: n * 0.8 };
       });
-    }
-
-    // AI also throws sparkles
-    function makeSparkles(unit) {
-      const star = (color) => piece(unit * 0.6, unit * 0.6, (ctx, c) => {
-        const r = c.width / 2;
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(r, 0);
-        [[c.width, r], [r, c.width], [0, r], [r, 0]].forEach(([x, y]) => ctx.quadraticCurveTo(r, r, x, y));
-        ctx.fill();
-      });
-      const art = ["#ff5fc0", "#ffc400", "#000"].map(star);
-      return [[-1.22, -1.75, 0.42], [-0.62, -2.2, 0.26], [0.02, -1.24, 0.3], [1.2, -1.72, 0.36], [1.02, -1.18, 0.2], [-1.08, -1.2, 0.22]]
-        .map(([x, y, size], n) => ({ art: art[n % 3], w: size, h: size, half: size / 2, tall: size, x, y, turn: n % 2 ? 1.6 : -1.6, delay: 0.03 * n, s: 0, v: 0, phase: n * 2.3 }));
     }
 
     async function load() {
@@ -1816,12 +1772,10 @@
         const service = SITE.services[layout.first + n];
         if (!service) continue;
         const apps = await makeApps(service, unit);
-        if (service.cat === "ai") apps.push(...makeSparkles(unit));
-        // Keep the outer keys' apps on the page
-        apps.forEach((a) => {
-          const room = a.half + 0.1;
-          a.x = Math.min(Math.max(a.x, room - (home.x * k) / unit), (width * sharp - home.x * k) / unit - room);
-        });
+        // Keep the outer keys' logos on the page: the whole row moves over, so they stay evenly spaced
+        const reach = Math.max(0, ...apps.map((a) => a.x + a.half)) + 0.1;
+        const over = Math.min(Math.max(0, reach - (home.x * k) / unit), (width * sharp - home.x * k) / unit - reach);
+        apps.forEach((a) => { a.x += over; });
         made.keys[n].apps = apps;
         await breathe();
       }
@@ -1858,7 +1812,7 @@
       boards.forEach((b) => {
         const { layout } = b;
         b.top = (list.offsetTop + links[layout.first].offsetTop) * ratio;
-        // What flies out stays clear of the heading, or of the names in the row above
+        // The logos stay clear of the heading, or of the names in the row above
         const above = layout.first ? Math.max(...links.slice(0, layout.first).map((l) => bottom(l.lastElementChild))) : bottom(section.querySelector(".typed"));
         b.keys.forEach((art) => {
           const room = (b.top + art.homeY - above) / b.unit - 0.08;
@@ -2076,10 +2030,7 @@
         const bob = Math.sin(clock * 2.1 + a.phase) * 0.028 * Math.min(1, s);
         const x = art.homeX + a.x * s * unit;
         const y = art.homeY + (0.15 + (a.top - 0.15) * s + bob) * unit;
-        const turn = a.turn * s + bob * 0.5;
-        const c = Math.cos(turn) * size;
-        const d = Math.sin(turn) * size;
-        g.setTransform(c, d, -d, c, edge + x, b.top + y);
+        g.setTransform(size, 0, 0, size, edge + x, b.top + y);
         g.globalAlpha = Math.min(1, s * 6);
         g.drawImage(a.art, (-a.w / 2) * unit, (-a.h / 2) * unit, a.w * unit, a.h * unit);
       }));

@@ -13,7 +13,7 @@ The easy way is the [edit page](#edit-page). By hand, everything you'd change li
 
 | What | Key |
 | --- | --- |
-| Projects: name, tagline, stack, links, card visual (`cover`), pop-up screenshots (`gallery`), `summary` and `features`. `hidden: true` keeps one off the site | `projects` |
+| Projects: name, tagline, stack, links, pop-up screenshots (`gallery`), `summary` and `features`. `hidden: true` keeps one off the site | `projects` |
 | The hero's five posters: which projects, left to right. Artwork made for a project is in `art.js`; without it, the poster shows its icon or first letter | `posters` |
 | Dot-matrix portrait in the About section. Only its dots are published, never the photo. To change the photo, or the dot count, crop and brightness, run `tools/portrait.py` | `about-map.js` |
 | Stat circles under "Always building" | `stats` |

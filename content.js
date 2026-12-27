@@ -21,7 +21,6 @@ const SITE = {
   posters: ["Scoop", "WindFox Studio", "Gecko AI", "Zenode", "Caden"],
 
   // Used by the hero posters, the Work list and the project detail pop-up.
-  // cover: card visual — kind "phone" | "browser" | "icon"; omit for a styled text card.
   // gallery: images shown in the pop-up. summary/features come from each repo's README.
   // hidden: true keeps a project off the site. art: the name its artwork has in art.js, if the project was renamed.
   // `cats` must match a service `cat` below so the What I Build keys can filter the Work list.
@@ -30,7 +29,6 @@ const SITE = {
       name: "Scoop", tagline: "Your media. Your device.", platform: "Android", cats: ["mobile"],
       stack: "Kotlin · Jetpack Compose · Material 3 · Room",
       live: "https://vabxsen.github.io/Scoop/", source: "https://github.com/vabxsen/Scoop",
-      cover: { src: "assets/projects/scoop-home.jpg", kind: "phone" },
       gallery: [
         { src: "assets/projects/scoop-home.jpg", kind: "phone" },
         { src: "assets/projects/scoop-configure.jpg", kind: "phone" },
@@ -51,7 +49,6 @@ const SITE = {
       name: "Kimi", tagline: "Small rituals. Brighter days.", platform: "Android", cats: ["mobile"],
       stack: "Kotlin · Jetpack Compose · Firebase",
       source: "https://github.com/vabxsen/Kimi",
-      cover: { src: "assets/projects/kimi-today.jpg", kind: "phone" },
       gallery: [
         { src: "assets/projects/kimi-overview.jpg", kind: "plain", wide: true },
         { src: "assets/projects/kimi-today.jpg", kind: "phone" },
@@ -88,7 +85,6 @@ const SITE = {
       // liveLabel renames the "Live" button (a desktop app is downloaded, not visited)
       live: "https://github.com/vabxsen/Zenode/releases/latest", liveLabel: "Download",
       source: "https://github.com/vabxsen/Zenode",
-      cover: { src: "assets/projects/zenode.png", kind: "icon" },
       gallery: [{ src: "assets/projects/zenode.png", kind: "icon" }],
       summary: "A fast, local-first Markdown knowledge base for Windows. Your notes stay plain .md files in a folder you choose, readable by any editor (Obsidian included), with links, search, a graph and canvases on top, and optional Google sign-in to sync them between computers.",
       features: [
@@ -104,7 +100,6 @@ const SITE = {
       name: "Dailynx", tagline: "Small habits. Lasting progress.", platform: "Web", cats: ["web"],
       stack: "React 19 · TypeScript · Vite · Tailwind CSS · Firebase · Recharts",
       live: "https://dailynx.web.app/", source: "https://github.com/vabxsen/Dailynx",
-      cover: { src: "assets/projects/dailynx.jpg", kind: "browser" },
       gallery: [{ src: "assets/projects/dailynx.jpg", kind: "browser" }],
       summary: "A modern, installable habit tracker with streaks, XP levels, achievements, sleep tracking and an AI coach.",
       features: [
@@ -134,7 +129,6 @@ const SITE = {
       name: "PinDrop", tagline: "Location sharing. Permission first.", platform: "Web", cats: ["web"],
       stack: "React 19 · TypeScript · Express 5 · Socket.IO · Prisma · PostgreSQL",
       live: "https://pindrop-locationtracker.firebaseapp.com/", source: "https://github.com/vabxsen/PinDrop",
-      cover: { src: "assets/projects/pindrop.jpg", kind: "browser" },
       gallery: [
         { src: "assets/projects/pindrop.jpg", kind: "browser" },
         { src: "assets/projects/pindrop-share.jpg", kind: "plain", wide: true },
@@ -167,7 +161,6 @@ const SITE = {
       name: "Gecko AI", tagline: "Any AI model. Your own key.", platform: "Android · AI", cats: ["mobile", "ai"],
       stack: "Kotlin · Jetpack Compose · Hilt · Room · OkHttp",
       source: "https://github.com/vabxsen/gecko",
-      cover: { src: "assets/projects/gecko.jpg", kind: "icon" },
       gallery: [{ src: "assets/projects/gecko.jpg", kind: "icon" }],
       summary: "A native Android chat app for AI models that runs on your own API key. Paste a key and Gecko recognises the provider, checks that a model really answers, and connects, with your chats, keys and settings kept on your phone.",
       features: [
@@ -183,7 +176,6 @@ const SITE = {
       name: "Slip", tagline: "Send a file. Any device to any device.", platform: "Web", cats: ["web"],
       stack: "React 19 · TypeScript · WebRTC · Firebase",
       live: "https://slip6.web.app/", source: "https://github.com/vabxsen/Slip",
-      cover: { src: "assets/projects/slip.jpg", kind: "browser" },
       gallery: [{ src: "assets/projects/slip.jpg", kind: "browser" }],
       summary: "The easy way to move files between any two devices. Pair them with a QR code or a six-digit code, drop your files in, and they travel straight from one device to the other over an encrypted connection.",
       features: [
@@ -199,7 +191,6 @@ const SITE = {
       name: "Arsenal Atlas", tagline: "Military history, one machine at a time.", platform: "Web", cats: ["web"],
       stack: "React 19 · TypeScript · Vite · Firebase · Three.js · D3",
       live: "https://arsenalatlas.firebaseapp.com/", source: "https://github.com/vabxsen/Arsenal-Atlas",
-      cover: { src: "assets/projects/arsenal-atlas.jpg", kind: "browser" },
       gallery: [{ src: "assets/projects/arsenal-atlas.jpg", kind: "browser" }],
       summary: "An encyclopedia of military equipment, led by its pictures. It holds the specifications and history of 482 entries, from firearms and armour to aircraft and ships.",
       features: [
@@ -216,7 +207,6 @@ const SITE = {
       stack: "Tauri 2 · Rust · React · TypeScript · Fluent UI",
       live: "https://github.com/vabxsen/WindFox-Studio/releases/latest", liveLabel: "Download",
       source: "https://github.com/vabxsen/WindFox-Studio",
-      cover: { src: "assets/projects/windfox-studio.jpg", kind: "icon" },
       gallery: [{ src: "assets/projects/windfox-studio.jpg", kind: "icon" }],
       summary: "A small Windows 11 app that gets a PC ready. Say what you use it for, tick the apps you want, and it installs them all with a single permission prompt, then looks for the drivers you're missing.",
       features: [
@@ -233,7 +223,6 @@ const SITE = {
       stack: "Kotlin · Jetpack Compose · Material 3 · ML Kit · Gemini Nano · Room",
       live: "https://github.com/vabxsen/MindKit/releases/latest", liveLabel: "Download",
       source: "https://github.com/vabxsen/MindKit",
-      cover: { src: "assets/projects/mindkit.jpg", kind: "icon" },
       gallery: [{ src: "assets/projects/mindkit.jpg", kind: "icon" }],
       summary: "An offline-first AI toolkit for Android. Nine tools run on the phone itself, with no account, no server and no API key. Some need a phone with Gemini Nano; the rest work without it.",
       features: [
@@ -250,7 +239,6 @@ const SITE = {
       stack: "Kotlin · Jetpack Compose · Hilt · Room · DataStore",
       live: "https://github.com/vabxsen/caden/releases/latest", liveLabel: "Download",
       source: "https://github.com/vabxsen/caden",
-      cover: { src: "assets/projects/caden.jpg", kind: "icon" },
       gallery: [{ src: "assets/projects/caden.jpg", kind: "icon" }],
       summary: "A fast, fully offline file viewer for Android. It opens PDFs, Office files and e-books, and has no internet permission at all, so nothing you open can leave your phone.",
       features: [
@@ -267,7 +255,6 @@ const SITE = {
       stack: "Kotlin · Jetpack Compose · CameraX · ML Kit · ZXing",
       live: "https://github.com/vabxsen/Zipp/releases/latest", liveLabel: "Download",
       source: "https://github.com/vabxsen/Zipp",
-      cover: { src: "assets/projects/zipp-create.jpg", kind: "phone" },
       gallery: [
         { src: "assets/projects/zipp-create.jpg", kind: "phone" },
         { src: "assets/projects/zipp-scan.jpg", kind: "phone" },
@@ -286,7 +273,6 @@ const SITE = {
       stack: "C# · .NET 9 · WPF · WMI",
       live: "https://github.com/vabxsen/Legion-Hub/releases/latest", liveLabel: "Download",
       source: "https://github.com/vabxsen/Legion-Hub",
-      cover: { src: "assets/projects/legion-hub.jpg", kind: "icon" },
       gallery: [{ src: "assets/projects/legion-hub.jpg", kind: "icon" }],
       summary: "A monitoring and control hub for Lenovo Legion laptops, as a desktop app and a command line. It checks what each laptop supports and only offers what really works on it.",
       features: [
@@ -302,7 +288,6 @@ const SITE = {
       name: "PS2PC", tagline: "PS5 programs, turned into PC ones.", platform: "Desktop · Windows & Linux", cats: ["desktop"],
       stack: "C++ · CMake · SPIR-V · Python",
       live: "https://vabxsen.github.io/PS2PC/", source: "https://github.com/vabxsen/PS2PC",
-      cover: { src: "assets/projects/ps2pc.jpg", kind: "browser" },
       gallery: [{ src: "assets/projects/ps2pc.jpg", kind: "browser" }],
       summary: "Converts PS5 executables into native Windows and Linux programs, with no emulator running alongside. It's my customized fork of AnyPS5 by boykopovar and its contributors, made for research and preservation, and it's still a work in progress.",
       features: [
@@ -388,7 +373,7 @@ const SITE = {
     },
   },
 
-  // The big keys under "What I Build". cat: which projects a key counts and shows, and whose pictures fly out of it.
+  // The big keys under "What I Build". cat: which projects a key counts and shows, and whose first three logos pop up above it.
   // typed: how pressing it ends the heading, "I build …". The symbols on the keys are set in tools/keys.html
   // in assets/keys, in this order, so to add, remove or reorder keys, remake those with tools/keys.html.
   services: [

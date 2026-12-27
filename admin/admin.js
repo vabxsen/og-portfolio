@@ -44,7 +44,7 @@
     grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
     shut: "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.500 0 10 7 10 7a18 18 0 0 1-3 3.900M6.600 6.600A17 17 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 4.400-1M9.900 9.900a3 3 0 0 0 4.200 4.200",
     bin: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", plus: "M12 5v14M5 12h14", back: "M19 12H5M11 6l-6 6 6 6", next: "M9 6l6 6-6 6", out: "M7 17L17 7M8 7h9v9",
-    star: "M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300L12 17l-5.600 3.200 1.300-6.300L3 9.600l6.300-.700Z", close: "M6 6l12 12M18 6L6 18", tick: "M5 12.500l4.500 4.500L19 7",
+    close: "M6 6l12 12M18 6L6 18", tick: "M5 12.500l4.500 4.500L19 7",
   };
   const button = (className, label, onclick, icon) => h("button", { type: "button", class: className, onclick }, icon && svg(ICONS[icon]), label);
   const iconButton = (icon, label, onclick, className = "") => h("button", { type: "button", class: `round ${className}`, "aria-label": label, title: label, onclick }, svg(ICONS[icon]));
@@ -106,11 +106,10 @@
     const projects = work.projects.map((p) => {
       const [live, liveLabel, source] = [address(p.live), tidy(p.liveLabel), address(p.source)];
       const features = p.features.map(tidy).filter(Boolean);
-      const cover = p.cover && p.gallery.find(({ src }) => src === p.cover.src);
       return {
         name: tidy(p.name), tagline: tidy(p.tagline), platform: tidy(p.platform), cats: p.cats, stack: tidy(p.stack),
         ...(live && { live }), ...(live && liveLabel && { liveLabel }), ...(source && { source }),
-        ...(cover && { cover: { src: path(cover.src), kind: cover.kind } }), ...(p.gallery.length && { gallery: p.gallery.map(shot) }),
+        ...(p.gallery.length && { gallery: p.gallery.map(shot) }),
         summary: tidy(p.summary), ...(features.length && { features }), ...(p.hidden && { hidden: true }), ...(p.art && { art: p.art }),
       };
     });
@@ -526,33 +525,26 @@
           const src = `new:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
           pictures[src] = { name: `${p.name || "project"} ${file.name.replace(/\.\w+$/, "")}`, data };
           p.gallery.push({ src, kind: tall / wide > 1.5 ? "phone" : Math.abs(wide / tall - 1) < 0.1 ? "icon" : "browser" });
-          p.cover ||= { src };
         } catch { toast(`${file.name} can’t be used. Try a JPG or PNG picture`); }
       }
       touch();
       show();
     }
     function show() {
-      list.replaceChildren(...p.gallery.map((shot, i) => {
-        const main = p.cover?.src === shot.src;
-        return h("li", { "data-i": i, "data-at": `${at}.gallery.${i}`, class: main ? "is-main" : "" },
-          h("div", { class: `shot shot-${shot.kind}` }, h("img", { src: pictureUrl(shot.src), alt: `Picture ${i + 1}`, draggable: "false" })),
-          h("div", { class: "shot-tools" }, grip(`picture ${i + 1}`),
-            iconButton("star", main ? "This is the main picture" : "Make this the main picture: it pops out of the What I Build key", () => { p.cover = { src: shot.src }; touch(); show(); }, main ? "is-on" : ""),
-            iconButton("bin", `Remove picture ${i + 1}`, () => {
-              const cover = p.cover;
-              p.gallery.splice(i, 1);
-              if (main) { if (p.gallery[0]) p.cover = { src: p.gallery[0].src }; else delete p.cover; }
-              touch();
-              show();
-              toast("The picture is removed", "Undo", () => { p.gallery.splice(i, 0, shot); p.cover = cover; touch(); draw(); });
-            })),
-          picker("How it’s shown", shot.wide ? "wide" : shot.kind, SHOTS, (value) => {
-            shot.kind = value === "wide" ? "plain" : value;
-            if (value === "wide") shot.wide = true; else delete shot.wide;
+      list.replaceChildren(...p.gallery.map((shot, i) => h("li", { "data-i": i, "data-at": `${at}.gallery.${i}` },
+        h("div", { class: `shot shot-${shot.kind}` }, h("img", { src: pictureUrl(shot.src), alt: `Picture ${i + 1}`, draggable: "false" })),
+        h("div", { class: "shot-tools" }, grip(`picture ${i + 1}`),
+          iconButton("bin", `Remove picture ${i + 1}`, () => {
+            p.gallery.splice(i, 1);
+            touch();
             show();
-          }));
-      }), h("li", { class: "shot-new" }, h("button", { type: "button", onclick: () => input.click() }, svg(ICONS.plus), h("span", {}, "Add pictures"), h("small", {}, "or drop them here"))));
+            toast("The picture is removed", "Undo", () => { p.gallery.splice(i, 0, shot); touch(); draw(); });
+          })),
+        picker("How it’s shown", shot.wide ? "wide" : shot.kind, SHOTS, (value) => {
+          shot.kind = value === "wide" ? "plain" : value;
+          if (value === "wide") shot.wide = true; else delete shot.wide;
+          show();
+        }))), h("li", { class: "shot-new" }, h("button", { type: "button", onclick: () => input.click() }, svg(ICONS.plus), h("span", {}, "Add pictures"), h("small", {}, "or drop them here"))));
       showProblems();
     }
     sortable(list, (from, to) => { if (to < p.gallery.length) move(p.gallery, from, to); touch(); show(); });
@@ -683,7 +675,7 @@
   function openPreview() {
     if (!isReady()) return;
     const content = toSite(pictureUrl); // a new picture goes along as it is
-    content.projects.forEach((p) => [...(p.gallery || []), ...(p.cover ? [p.cover] : [])].forEach((s) => { s.src = s.src.replace(/^\//, ""); }));
+    content.projects.forEach((p) => (p.gallery || []).forEach((s) => { s.src = s.src.replace(/^\//, ""); }));
     if (!keep(PREVIEW_KEY, JSON.stringify(content))) { toast("There are too many new pictures for a preview. Publish some of them first"); return; }
     window.open(`/?draft${SECTIONS[place().section].look}`, "vs-preview");
   }

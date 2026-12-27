@@ -177,7 +177,7 @@ const FORMAT = (() => {
 
     if (!shape(content, [], EDITABLE)) return wrong;
     list(content.projects, ["projects"], "The list of projects", 1, 40, (p, at) => {
-      if (!shape(p, at, ["name", "tagline", "platform", "cats", "stack", "live", "liveLabel", "source", "cover", "gallery", "summary", "features", "hidden", "art"])) return;
+      if (!shape(p, at, ["name", "tagline", "platform", "cats", "stack", "live", "liveLabel", "source", "gallery", "summary", "features", "hidden", "art"])) return;
       text(p.name, [...at, "name"], "The name", { max: 30 });
       text(p.tagline, [...at, "tagline"], "The short line", { max: 60 });
       text(p.platform, [...at, "platform"], "The label", { max: 40 });
@@ -190,7 +190,6 @@ const FORMAT = (() => {
       list(p.cats, [...at, "cats"], "The kind", 1, 4, (cat, where) => { if (!Object.hasOwn(KINDS, cat)) say(where, "That kind isn't on your site"); });
       if (p.features !== undefined) list(p.features, [...at, "features"], "The list of features", 0, 12, (f, where) => text(f, where, "This feature", { max: 160 }));
       if (p.gallery !== undefined) list(p.gallery, [...at, "gallery"], "The pictures", 0, 12, (shot, where) => picture(shot, where, ["src", "kind", "wide"]));
-      if (p.cover !== undefined) picture(p.cover, [...at, "cover"], ["src", "kind"]);
       if (p.hidden !== undefined && typeof p.hidden !== "boolean") say([...at, "hidden"], "Hidden is either on or off");
     });
     if (wrong.length && !Array.isArray(content.projects)) return wrong;
