@@ -5,7 +5,7 @@ A single-page portfolio. No build step: plain HTML, CSS and JavaScript.
 ## Preview
 
 - **Quickest:** double-click `index.html`. It opens in your browser and works as-is.
-- **Like a real server:** double-click `preview.bat`, which opens http://localhost:5500. It uses Node.js if it's installed (`tools/serve.js`), otherwise Python. The edit page needs Node.js.
+- **Like a real server:** double-click `preview.bat`, which opens http://localhost:5500. It uses Node.js if it's installed (`tools/serve.js`), otherwise Python. The edit page needs Node.js. Only this computer can open the preview, not others on the same Wi-Fi.
 
 ## Edit content
 

@@ -1,7 +1,7 @@
 // Tiny local server for previewing the site, used by preview.bat.
 // Run: node tools/serve.js [port]   (default port 5500). Close the window or press Ctrl+C to stop.
 // It also runs the edit page, at http://localhost:5500/admin/. There it needs no sign-in, and saves into this folder:
-// nothing goes live. Lives in tools/, which .vercelignore keeps off the live site.
+// nothing goes live. Only this computer can open it, not others on the same Wi-Fi. Lives in tools/, which .vercelignore keeps off the live site.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -57,7 +57,12 @@ async function admin(req, res) {
   return say(status, body);
 }
 
-http.createServer((req, res) => {
+function serve(req, res) {
+  // Same as the live site: unknown paths get the 404 page
+  const missing = () => {
+    res.writeHead(404, { "Content-Type": types[".html"] });
+    fs.createReadStream(path.join(root, "404.html")).pipe(res);
+  };
   let url;
   try {
     url = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -65,6 +70,8 @@ http.createServer((req, res) => {
     res.writeHead(400);
     return res.end();
   }
+  // Like the live site: hidden files and folders (.git and the like) don't exist. A NUL can't be part of a file's name
+  if (/[\\/]\.|\0/.test(url)) return missing();
   if (url === "/api/admin") return void admin(req, res).catch(() => res.destroy());
   if (url === "/admin") { // like the live site
     res.writeHead(308, { Location: "/admin/" });
@@ -78,12 +85,12 @@ http.createServer((req, res) => {
     return res.end();
   }
   fs.readFile(file, (err, data) => {
-    if (err) {
-      // Same as the live site: unknown paths get the 404 page
-      res.writeHead(404, { "Content-Type": types[".html"] });
-      return fs.createReadStream(path.join(root, "404.html")).pipe(res);
-    }
+    if (err) return missing();
     res.writeHead(200, { "Content-Type": types[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-cache" });
     res.end(data);
   });
-}).listen(port, () => console.log(`Previewing at http://localhost:${port} (close this window to stop)`));
+}
+
+// "localhost" can mean either of these two addresses. Both are this computer talking to itself
+http.createServer(serve).listen(port, "127.0.0.1", () => console.log(`Previewing at http://localhost:${port} (close this window to stop)`));
+http.createServer(serve).on("error", (error) => { if (error.code === "EADDRINUSE") throw error; }).listen(port, "::1"); // some computers don't have this one

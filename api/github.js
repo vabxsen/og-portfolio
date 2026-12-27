@@ -1,6 +1,8 @@
 // The numbers on the Open Source board, read from the public GitHub pages of SITE.github's user, so they need no key.
 // Vercel runs this at /api/github and keeps each answer for six hours. If GitHub doesn't answer, the board shows the
 // numbers saved in content.js instead.
+// GitHub only answers so many questions an hour, so nobody can make this ask more often: a request that would get around
+// Vercel's kept answer is turned away, and the last answer is also kept here for a few minutes.
 const USER = "vabxsen";
 const WEEKS = 26;
 
@@ -34,8 +36,17 @@ async function readDays() {
   return { until, counts: days.slice(-shown).map((day) => day[1]) };
 }
 
+let last = null; // { at, answer }
+function read() {
+  if (!last || Date.now() - last.at > 300000) {
+    last = { at: Date.now(), answer: Promise.all([readRepos(), readDays()].map((part) => part.catch((error) => { console.error(error.message); return null; }))) };
+  }
+  return last.answer;
+}
+
 module.exports = async (request, response) => {
-  const [repos, days] = await Promise.all([readRepos(), readDays()].map((part) => part.catch((error) => { console.error(error.message); return null; })));
+  if (request.method !== "GET" || request.url.includes("?")) { response.status(400).json({ say: "Ask for /api/github, with nothing after it" }); return; }
+  const [repos, days] = await read();
   const whole = repos && days;
   response.setHeader("Cache-Control", `public, max-age=0, s-maxage=${whole ? 21600 : 300}, stale-while-revalidate=${whole ? 86400 : 300}`);
   response.status(repos || days ? 200 : 502).json({ repos, days });

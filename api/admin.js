@@ -16,23 +16,24 @@ const app = () => ({ id: process.env.GITHUB_APP_CLIENT_ID, secret: process.env.G
 const random = () => crypto.randomBytes(32).toString("base64url");
 
 /* ---------- Cookies: sealed, so the browser can't read or change them ---------- */
+// Each one is sealed for its own name. The cookie that starts a sign-in goes to anyone, so it must never pass for a finished one
 const key = () => Buffer.from(crypto.hkdfSync("sha256", app().secret, "", "edit page cookies", 32));
-function seal(value, seconds) {
-  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
+function seal(name, value, seconds) {
+  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv("aes-256-gcm", key(), iv).setAAD(Buffer.from(name));
   const body = Buffer.concat([cipher.update(JSON.stringify({ ...value, until: Date.now() + seconds * 1000 }), "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
 }
-function unseal(sealed) {
+function unseal(name, sealed) {
   try {
     const bytes = Buffer.from(sealed, "base64url"), open = crypto.createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 });
-    open.setAuthTag(bytes.subarray(12, 28));
+    open.setAAD(Buffer.from(name)).setAuthTag(bytes.subarray(12, 28));
     const value = JSON.parse(Buffer.concat([open.update(bytes.subarray(28)), open.final()]).toString("utf8"));
     return value.until > Date.now() ? value : null;
   } catch { return null; }
 }
 const cookie = (name, value, seconds, sameSite) => `__Host-${name}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=${sameSite}`;
 const SIGNED_OUT = cookie("admin", "", 0, "Strict");
-const readCookie = (request, name) => unseal(new RegExp(`(?:^|;\\s*)__Host-${name}=([\\w-]+)`).exec(request.headers.cookie || "")?.[1] || "");
+const readCookie = (request, name) => unseal(name, new RegExp(`(?:^|;\\s*)__Host-${name}=([\\w-]+)`).exec(request.headers.cookie || "")?.[1] || "");
 
 /* ---------- GitHub ---------- */
 const askGitHub = (token) => (path, { method = "GET", body, headers = {} } = {}) => fetch(`https://api.github.com${path}`, {
@@ -85,7 +86,7 @@ function signIn(request, response) {
     client_id: app().id, redirect_uri: `https://${request.headers.host}/api/admin?do=callback`, state, allow_signup: "false",
     code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
   });
-  response.setHeader("Set-Cookie", cookie("signin", seal({ state, verifier }, 600), 600, "Lax"));
+  response.setHeader("Set-Cookie", cookie("signin", seal("signin", { state, verifier }, 600), 600, "Lax"));
   response.redirect(302, `https://github.com/login/oauth/authorize?${query}`);
 }
 
@@ -106,7 +107,7 @@ async function finishSignIn(request, response) {
   const who = await askGitHub(token)("/user");
   if (!who.ok) return back("signin");
   if ((await who.json()).id !== OWNER) return back("owner");
-  response.setHeader("Set-Cookie", [done, cookie("admin", seal({ token }, STAY), STAY, "Strict")]);
+  response.setHeader("Set-Cookie", [done, cookie("admin", seal("admin", { token }, STAY), STAY, "Strict")]);
   return response.redirect(302, "/admin/");
 }
 
@@ -126,7 +127,7 @@ module.exports = async (request, response) => {
   // Only the edit page itself may send changes, not some other website the owner happens to have open
   if (request.method === "POST" && request.headers.origin !== `https://${request.headers.host}`) { response.status(403).json({ say: "That has to come from the edit page" }); return; }
   const pass = readCookie(request, "admin");
-  if (!pass) { response.status(401).json({ say: "Sign in first" }); return; }
+  if (!pass?.token) { response.status(401).json({ say: "Sign in first" }); return; }
 
   let ask = null;
   if (request.method === "POST") {
