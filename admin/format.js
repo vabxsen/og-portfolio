@@ -138,6 +138,7 @@ const FORMAT = (() => {
   const IMAGE = /^assets\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:jpe?g|png|webp)$/i;
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const isWeb = (url) => { try { return /^https?:\/\/[^\s]+$/i.test(url) && Boolean(new URL(url).hostname.includes(".")); } catch { return false; } };
+  const isDraft = (project) => project.hidden !== undefined && project.hidden !== false;
 
   /** Everything wrong with the content: [{ at: ["projects", 2, "name"], say: "…" }]. An empty list means it's safe to publish. */
   function check(content) {
@@ -190,7 +191,7 @@ const FORMAT = (() => {
       list(p.cats, [...at, "cats"], "The kind", 1, 4, (cat, where) => { if (!Object.hasOwn(KINDS, cat)) say(where, "That kind isn't on your site"); });
       if (p.features !== undefined) list(p.features, [...at, "features"], "The list of features", 0, 12, (f, where) => text(f, where, "This feature", { max: 160 }));
       if (p.gallery !== undefined) list(p.gallery, [...at, "gallery"], "The pictures", 0, 12, (shot, where) => picture(shot, where, ["src", "kind", "wide"]));
-      if (p.hidden !== undefined && typeof p.hidden !== "boolean") say([...at, "hidden"], "Hidden is either on or off");
+      if (isDraft(p)) say([...at, "hidden"], "Browser drafts can’t be published. Include the project or leave it in your drafts");
     });
     if (wrong.length && !Array.isArray(content.projects)) return wrong;
     const projects = content.projects.filter(isObject);
@@ -287,6 +288,17 @@ const FORMAT = (() => {
     return words.length || EDITABLE.every((name) => same(before[name], after[name])) ? words : ["Small changes"];
   }
 
-  return { EDITABLE, KINDS, POSTERS, parse, update, check, editable, changes, same, isWeb, EMAIL };
+  return { EDITABLE, KINDS, POSTERS, parse, update, check, editable, changes, same, isWeb, isDraft, EMAIL };
 })();
-if (typeof module !== "undefined") module.exports = FORMAT;
+if (typeof module !== "undefined") {
+  module.exports = FORMAT;
+  if (require.main === module) {
+    const { readFileSync } = require("node:fs");
+    const { join } = require("node:path");
+    const site = FORMAT.parse(readFileSync(join(__dirname, "..", "content.js"), "utf8"));
+    if (site.projects.some(FORMAT.isDraft)) {
+      console.error("content.js is public. Move hidden projects and their private screenshots out of the deployment.");
+      process.exitCode = 1;
+    }
+  }
+}

@@ -22,7 +22,7 @@ const SITE = {
 
   // Used by the hero posters, the Work list and the project detail pop-up.
   // gallery: images shown in the pop-up. summary/features come from each repo's README.
-  // hidden: true keeps a project off the site. art: the name its artwork has in art.js, if the project was renamed.
+  // Everything in this file is public. art: the name its artwork has in art.js, if the project was renamed.
   // `cats` must match a service `cat` below so the What I Build keys can filter the Work list.
   projects: [
     {

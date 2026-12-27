@@ -36,12 +36,27 @@ const SIGNED_OUT = cookie("admin", "", 0, "Strict");
 const readCookie = (request, name) => unseal(name, new RegExp(`(?:^|;\\s*)__Host-${name}=([\\w-]+)`).exec(request.headers.cookie || "")?.[1] || "");
 
 /* ---------- GitHub ---------- */
-const askGitHub = (token) => (path, { method = "GET", body, headers = {} } = {}) => fetch(`https://api.github.com${path}`, {
+const askGitHub = (token) => (path, { method = "GET", body, headers = {}, redirect } = {}) => fetch(`https://api.github.com${path}`, {
   method,
   headers: { Accept: "application/vnd.github+json", "User-Agent": "portfolio-admin", "X-GitHub-Api-Version": "2022-11-28", Authorization: `Bearer ${token}`, ...headers },
   body: body && JSON.stringify(body),
+  redirect,
   signal: AbortSignal.timeout(9000),
 });
+
+async function revokeSession(token) {
+  const { id, secret } = app();
+  const credentials = Buffer.from(`${id}:${secret}`).toString("base64");
+  const reply = await askGitHub(token)(`/applications/${encodeURIComponent(id)}/token`, {
+    method: "DELETE",
+    redirect: "error",
+    headers: { Authorization: `Basic ${credentials}`, "Content-Type": "application/json" },
+    body: { access_token: token },
+  });
+  if (reply.status === 204) return true;
+  // A missing token can also mean GitHub rejected the app credentials. Check that the session token itself is dead.
+  return reply.status === 404 && (await askGitHub(token)("/user")).status === 401;
+}
 
 function gitHubStore(token) {
   const github = askGitHub(token);
@@ -94,8 +109,11 @@ function signIn(request, response) {
 async function finishSignIn(request, response) {
   const started = readCookie(request, "signin"), { code, state } = request.query;
   const done = cookie("signin", "", 0, "Lax");
-  const back = (why) => { response.setHeader("Set-Cookie", [done, SIGNED_OUT]); response.redirect(302, `/admin/?problem=${why}`); };
-  if (!started || typeof code !== "string" || state !== started.state) return back("signin");
+  const back = (why) => response.redirect(302, `/admin/?problem=${why}`);
+  if (!started || state !== started.state) return back("signin");
+  // Consume the sign-in attempt after matching its state. Any existing admin session stays separate.
+  response.setHeader("Set-Cookie", done);
+  if (typeof code !== "string" || !code) return back("signin");
   const reply = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
@@ -134,7 +152,13 @@ module.exports = async (request, response) => {
     try { ask = request.body; } catch { /* not JSON */ }
     if (!ask || typeof ask !== "object") { response.status(400).json({ say: "The page sent something unreadable" }); return; }
   }
-  if (ask?.do === "signout") { response.setHeader("Set-Cookie", SIGNED_OUT); response.status(200).json({}); return; }
+  if (ask?.do === "signout") {
+    const revoked = await revokeSession(pass.token).catch(() => false);
+    if (!revoked) { response.status(503).json({ say: "GitHub couldn’t end your session. Try signing out again" }); return; }
+    response.setHeader("Set-Cookie", SIGNED_OUT);
+    response.status(200).json({});
+    return;
+  }
   const { status, body } = await answer(ask, gitHubStore(pass.token));
   if (status === 401) response.setHeader("Set-Cookie", SIGNED_OUT);
   response.status(status).json(body);

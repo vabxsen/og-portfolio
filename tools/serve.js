@@ -5,7 +5,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { answer, versionOf } = require("../api/_admin.js");
+const { answer, versionOf, Refusal } = require("../api/_admin.js");
 
 const root = path.resolve(__dirname, "..");
 const port = Number(process.argv[2]) || 5500;
@@ -25,6 +25,7 @@ const types = {
   ".xml": "application/xml",
 };
 
+const pendingPictures = new Map();
 const store = {
   where: "computer",
   github: (link, { headers } = {}) => fetch(`https://api.github.com${link}`, { headers: { "User-Agent": "portfolio-admin", ...headers }, signal: AbortSignal.timeout(9000) }),
@@ -33,10 +34,22 @@ const store = {
     return { text, version: versionOf(text.replace(/\r\n/g, "\n")) };
   },
   async keep(file, bytes) {
-    await fs.promises.writeFile(path.join(root, file), bytes);
-    return versionOf(bytes);
+    const id = versionOf(bytes);
+    pendingPictures.set(file, { id, bytes });
+    return id;
   },
-  save: ({ text }) => fs.promises.writeFile(path.join(root, "content.js"), text),
+  async save({ text, pictures }) {
+    const uploads = pictures.map(({ path: file, id }) => {
+      const upload = pendingPictures.get(file);
+      if (upload?.id !== id) throw new Refusal(409, "That picture is no longer staged. Save again to upload it");
+      return { file, upload };
+    });
+    await Promise.all(uploads.map(({ file, upload }) => fs.promises.writeFile(path.join(root, file), upload.bytes)));
+    await fs.promises.writeFile(path.join(root, "content.js"), text);
+    uploads.forEach(({ file, upload }) => {
+      if (pendingPictures.get(file) === upload) pendingPictures.delete(file);
+    });
+  },
 };
 
 /** The edit page's requests. Only from this computer, and only from the page itself */

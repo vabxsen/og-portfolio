@@ -1,11 +1,11 @@
 # Vaibhav Sen — Portfolio
 
-A single-page portfolio. No build step: plain HTML, CSS and JavaScript.
+A single-page portfolio in plain HTML, CSS and JavaScript. Before deployment, Vercel checks that the public `content.js` contains no hidden projects.
 
 ## Preview
 
 - **Quickest:** double-click `index.html`. It opens in your browser and works as-is.
-- **Like a real server:** double-click `preview.bat`, which opens http://localhost:5500. It uses Node.js if it's installed (`tools/serve.js`), otherwise Python. The edit page needs Node.js. Only this computer can open the preview, not others on the same Wi-Fi.
+- **Like a real server:** double-click `preview.bat` to open a preview on port 5500. It uses Node.js if installed (`tools/serve.js`), or the static Python preview (`tools/serve.py`). The edit page needs Node.js. The preview listens on this computer’s loopback address.
 
 ## Edit content
 
@@ -13,7 +13,7 @@ The easy way is the [edit page](#edit-page). By hand, everything you'd change li
 
 | What | Key |
 | --- | --- |
-| Projects: name, tagline, stack, links, pop-up screenshots (`gallery`), `summary` and `features`. `hidden: true` keeps one off the site | `projects` |
+| Public projects: name, tagline, stack, links, pop-up screenshots (`gallery`), `summary` and `features` | `projects` |
 | The hero's five posters: which projects, left to right. Artwork made for a project is in `art.js`; without it, the poster shows its icon or first letter | `posters` |
 | Dot-matrix portrait in the About section. Only its dots are published, never the photo. To change the photo, or the dot count, crop and brightness, run `tools/portrait.py` | `about-map.js` |
 | Stat circles under "Always building" | `stats` |
@@ -26,7 +26,7 @@ Put images in `assets/` and reference them like `"assets/scoop.png"`.
 
 ## Edit page
 
-`/admin/` is a private page for changing the site without touching code: add, edit, reorder or hide projects, pick the hero's posters, and change the toolkit, numbers, journey, links and contact chat. **Preview** shows the changes to you alone; unfinished ones stay in your browser until you come back.
+`/admin/` is the editor for projects, hero posters, the toolkit, numbers, journey, links and contact chat. **Preview** shows unpublished changes in your browser. Use the eye beside a project to keep it and any new screenshots as a draft in this browser. Drafts stay here when you publish other changes. If you move an already public project to a draft, publishing removes its listing. Previously published files can still be available in the repository or older deployments.
 
 - **On this computer:** double-click `preview.bat` and open http://localhost:5500/admin/. There's no sign-in, and **Save** writes to `content.js` in this folder. Nothing goes live until you push it.
 - **On the live site:** https://vabxsen.vercel.app/admin/. Only the owner's GitHub account gets in, and **Publish** makes one commit on `main`, which Vercel puts live in about a minute. Pull before you edit files by hand afterwards.

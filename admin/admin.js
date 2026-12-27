@@ -8,7 +8,7 @@
   const app = document.querySelector("#app");
 
   const SECTIONS = {
-    projects: { title: "Projects", keys: ["projects", "github"], look: "#work", note: "Drag to change the order on your site. The eye hides a project without deleting it." },
+    projects: { title: "Projects", keys: ["projects", "github"], look: "#work", note: "Drag to reorder projects. Use the eye to keep a project and its new pictures as a draft in this browser. Previously published files may still be public." },
     hero: { title: "Hero posters", keys: ["posters"], look: "", note: "The five projects at the top of your site, left to right." },
     toolkit: { title: "Toolkit", keys: ["tools"], look: "#skills", note: "The big moving words. The small number is how many of your projects use each one." },
     numbers: { title: "Numbers", keys: ["stats"], look: "#about", note: "The big circles under “Always building”. They count themselves. Type over one to set your own, or clear it to count again." },
@@ -98,26 +98,27 @@
     return copy;
   }
 
-  /** The copy as content.js has it: tidied up, with empty boxes left out. `path` says where a new picture is */
+  /** Public content for preview or publication. Drafts and their Open Source entries stay in the editor. */
   function toSite(path = (src) => src) {
     const tidy = (text) => String(text || "").replace(/\s+/g, " ").trim();
     const address = (text) => { const url = tidy(text); return url && !/^[a-z][a-z\d+.-]*:/i.test(url) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(url) ? `https://${url}` : url; };
     const shot = ({ src, kind, wide }) => ({ src: path(src), kind, ...(wide && { wide }) });
-    const projects = work.projects.map((p) => {
+    const visible = work.projects.filter((p) => !p.hidden);
+    const projects = visible.map((p) => {
       const [live, liveLabel, source] = [address(p.live), tidy(p.liveLabel), address(p.source)];
       const features = p.features.map(tidy).filter(Boolean);
       return {
         name: tidy(p.name), tagline: tidy(p.tagline), platform: tidy(p.platform), cats: p.cats, stack: tidy(p.stack),
         ...(live && { live }), ...(live && liveLabel && { liveLabel }), ...(source && { source }),
         ...(p.gallery.length && { gallery: p.gallery.map(shot) }),
-        summary: tidy(p.summary), ...(features.length && { features }), ...(p.hidden && { hidden: true }), ...(p.art && { art: p.art }),
+        summary: tidy(p.summary), ...(features.length && { features }), ...(p.art && { art: p.art }),
       };
     });
     const step = ({ when, text, title, sub }) => ({ ...(tidy(when) && { when: tidy(when) }), text: tidy(text), title: tidy(title), sub: tidy(sub) });
-    const board = work.projects.map((p, i) => ({ p, i })).filter(({ p, i }) => tidy(p.does) && projects[i].source).sort((a, b) => (a.p.board === b.p.board ? 0 : a.p.board - b.p.board));
+    const board = visible.map((p, i) => ({ p, i })).filter(({ p, i }) => tidy(p.does) && projects[i].source).sort((a, b) => (a.p.board === b.p.board ? 0 : a.p.board - b.p.board));
     return {
       stats: work.stats.map((s) => (s.value === undefined ? { count: s.count, label: tidy(s.label) } : { value: tidy(s.value), label: tidy(s.label) })),
-      posters: work.posters.map((id) => projects[work.projects.findIndex((p) => p.id === id)]?.name || ""),
+      posters: work.posters.map((id) => projects[visible.findIndex((p) => p.id === id)]?.name || ""),
       projects,
       tools: work.tools.map(tidy),
       github: { ...work.github, projects: board.map(({ p, i }) => ({ project: projects[i].name, does: tidy(p.does), language: p.language, stars: p.stars })) },
@@ -133,8 +134,16 @@
     };
   }
   // For checking only: any new picture will get a proper name when it's published
-  const problems = () => FORMAT.check(toSite((src) => (isNew(src) ? "assets/projects/new.webp" : src)));
+  function editorProblems(list) {
+    const indices = work.projects.flatMap((p, i) => p.hidden ? [] : [i]);
+    return list.map((problem) => {
+      const [key, index, ...field] = problem.at;
+      return key === "projects" && Number.isInteger(index) ? { ...problem, at: [key, indices[index], ...field] } : problem;
+    });
+  }
+  const problems = () => editorProblems(FORMAT.check(toSite((src) => (isNew(src) ? "assets/projects/new.webp" : src))));
   const changes = () => FORMAT.changes(base.site, toSite());
+  const browserDrafts = () => work.projects.flatMap((project, index) => project.hidden ? [{ index, project }] : []);
 
   function openContent({ text, version }, draft) {
     const whole = FORMAT.parse(text), site = FORMAT.editable(whole);
@@ -147,10 +156,13 @@
         if (!FORMAT.same(before, site[name]) && !FORMAT.same(mine, site[name])) clash.push(name);
         return [name, mine];
       }));
-      pictures = draft.pictures || {};
-    } else pictures = {};
+    }
+    pictures = draft?.pictures || {};
     base = { version, site, direct: Boolean(whole.formEndpoint) };
     work = toWork(content);
+    for (const { index, project } of draft?.drafts || []) {
+      work.projects.splice(index, 0, { ...project, id: ++nextId, hidden: true, board: project.board ?? Infinity });
+    }
   }
 
   let saveTimer = 0;
@@ -158,11 +170,14 @@
   function saveDraft() {
     clearTimeout(saveTimer);
     const content = toSite();
-    if (FORMAT.same(content, base.site)) { forget(DRAFT_KEY); return; }
-    const used = new Set(content.projects.flatMap((p) => (p.gallery || []).map((s) => s.src)));
+    const drafts = browserDrafts();
+    if (!drafts.length && FORMAT.same(content, base.site)) { forget(DRAFT_KEY); return true; }
+    const used = new Set(work.projects.flatMap((p) => p.gallery.map((s) => s.src)));
     const wanted = Object.fromEntries(Object.entries(pictures).filter(([src]) => used.has(src)));
-    const ok = keep(DRAFT_KEY, JSON.stringify({ base: base.site, content, pictures: wanted }));
-    if (!ok && !warned) { warned = true; toast("These changes are too big to keep in this browser. Publish them before you close the page"); }
+    const ok = keep(DRAFT_KEY, JSON.stringify({ base: base.site, content, drafts, pictures: wanted }));
+    if (!ok && !warned) toast(drafts.length ? "This browser couldn’t save your drafts. Free up browser storage or remove some draft pictures before closing this page." : "This browser couldn’t save your changes. Publish them before closing this page.");
+    warned = !ok;
+    return ok;
   }
   /** Call after every change */
   function touch() {
@@ -353,7 +368,8 @@
           h("a", { class: "row-main", href: `#project-${p.id}` }, projectIcon(p, i),
             h("span", { class: "row-words" }, h("b", {}, p.name || "New project"), h("span", {}, p.tagline))),
           poster && h("span", { class: "tag" }, "Hero"),
-          iconButton(p.hidden ? "shut" : "eye", p.hidden ? `Show ${p.name} on the site` : `Hide ${p.name} from the site`, () => {
+          p.hidden && h("span", { class: "tag" }, "Browser draft"),
+          iconButton(p.hidden ? "shut" : "eye", p.hidden ? `Include ${p.name || "this project"} in the next publish` : `Keep ${p.name || "this project"} as a browser draft`, () => {
             if (poster && !p.hidden) { toast(`${p.name} is on the hero. Pick another poster there first`, "Open posters", () => { location.hash = "hero"; }); return; }
             p.hidden = !p.hidden;
             touch();
@@ -573,20 +589,28 @@
     const nav = h("nav", { "aria-label": "Parts of the site" }, Object.entries(SECTIONS).map(([name, { title }]) => h("a", { href: `#${name}`, "data-nav": name }, title)));
     const publish = button("publish", "", openPublish);
     const preview = button("light", "Preview", openPreview);
-    const undo = button("quiet", "Undo all", () => {
+    const undo = button("quiet", "Undo public edits", () => {
       const before = { work, pictures };
-      load({ text: base.text, version: base.version });
-      forget(DRAFT_KEY);
+      load({ text: base.text, version: base.version }, { drafts: browserDrafts(), pictures });
+      saveDraft();
       strict = false;
       draw();
-      toast("All your changes are undone", "Bring them back", () => { ({ work, pictures } = before); touch(); draw(); });
+      toast("Changes to the public site are undone", "Bring them back", () => { ({ work, pictures } = before); touch(); draw(); });
     });
     const state = h("p", { class: "state", role: "status" });
     const title = h("h1", {}), note = h("p", { class: "note" }), notice = h("div", { class: "notice", hidden: true }), body = h("div", { class: "body" });
     app.replaceChildren(
       h("header", { class: "side" }, h("a", { class: "logo", href: "/", target: "_blank", rel: "noopener", title: "Open your site" }, h("span", { class: "mark", "aria-hidden": "true" }), "VAIBHAV SEN"), nav,
         h("div", { class: "side-end" }, h("a", { href: "/", target: "_blank", rel: "noopener" }, "View site", svg(ICONS.out)),
-          where === "live" ? button("", "Sign out", async () => { try { await ask({ do: "signout" }); } catch { /* already signed out */ } signIn(); }) : h("p", {}, "Saving on this computer only"))),
+          where === "live" ? button("", "Sign out", async (event) => {
+            const control = event.currentTarget;
+            control.disabled = true;
+            try { await ask({ do: "signout" }); }
+            catch (error) {
+              if (error.status !== 401) { control.disabled = false; toast(error.message); return; }
+            }
+            signIn();
+          }) : h("p", {}, "Saving on this computer only"))),
       h("main", { class: "panel" }, h("div", { class: "top" }, title, h("div", { class: "actions" }, state, undo, preview, publish)), notice, note, body));
     ui = { nav, publish, preview, undo, state, title, note, notice, body };
   }
@@ -615,6 +639,8 @@
     const wrong = strict ? problems() : [];
     ui.publish.textContent = busy ? (where === "live" ? "Publishing…" : "Saving…") : where === "live" ? "Publish" : "Save";
     ui.publish.disabled = busy || !list.length;
+    ui.preview.disabled = busy;
+    ui.body.inert = busy;
     ui.undo.hidden = !list.length || busy;
     if (!ui.state.dataset.hold || list.length) { delete ui.state.dataset.hold; ui.state.textContent = list.length ? plural(list.length, "change") : "No changes"; }
     ui.nav.querySelectorAll("a").forEach((a) => {
@@ -633,7 +659,12 @@
       const finish = () => { clash = []; touch(); draw(); };
       ui.notice.replaceChildren(h("p", {}, `${parts} changed on your site while you were editing here. Which version do you want?`),
         button("dark", "Keep mine", finish),
-        button("light", "Use the site’s", () => { const mine = toSite(); clash.forEach((key) => { mine[key] = base.site[key]; }); work = toWork(mine); finish(); }));
+        button("light", "Use the site’s", () => {
+          const mine = toSite();
+          clash.forEach((key) => { mine[key] = base.site[key]; });
+          load({ text: base.text, version: base.version }, { base: base.site, content: mine, drafts: browserDrafts(), pictures });
+          finish();
+        }));
     }
   }
 
@@ -702,18 +733,22 @@
     showState();
     try {
       const paths = {}, sent = [];
-      const wanted = [...new Set(work.projects.flatMap((p) => p.gallery.map((s) => s.src)).filter(isNew))];
+      const content = toSite(), draft = { drafts: browserDrafts(), pictures };
+      const shots = content.projects.flatMap((p) => p.gallery || []);
+      if (draft.drafts.length) saveDraft();
+      const wanted = [...new Set(shots.map((s) => s.src).filter(isNew))];
       for (const src of wanted) {
-        const { name, data } = pictures[src];
+        const { name, data } = draft.pictures[src];
         const picture = await ask({ do: "picture", name, data: data.slice(data.indexOf(",") + 1) });
         paths[src] = picture.path;
         sent.push(picture);
       }
-      const content = toSite((src) => paths[src] || src);
+      shots.forEach((shot) => { shot.src = paths[shot.src] || shot.src; });
       const saved = await ask({ do: "publish", content, version: base.version, pictures: sent });
       const open = work.projects.indexOf(place().project);
-      load(saved);
-      forget(DRAFT_KEY, PREVIEW_KEY);
+      load(saved, draft);
+      saveDraft();
+      forget(PREVIEW_KEY);
       strict = false;
       busy = false;
       if (open >= 0) history.replaceState(null, "", `#project-${work.projects[open].id}`);
@@ -724,13 +759,13 @@
       busy = false;
       if (error.status === 401) { saveDraft(); signIn(error.message); return; }
       if (error.status === 409 && error.answer.text) {
-        load(error.answer, { base: base.site, content: toSite(), pictures });
+        load(error.answer, { base: base.site, content: toSite(), drafts: browserDrafts(), pictures });
         saveDraft();
         draw();
         toast(clash.length ? "Your site changed while you were editing. Have a look at the top" : "Your site changed while you were editing. Your changes are added to the new version: press Publish again");
         return;
       }
-      if (error.status === 422 && error.answer.problems) { strict = true; goTo(error.answer.problems[0]); }
+      if (error.status === 422 && error.answer.problems?.length) { strict = true; goTo(editorProblems(error.answer.problems)[0]); }
       showState();
       toast(error.message);
     }
@@ -746,16 +781,16 @@
     hold("Going live…");
     for (let tries = 0; tries < 60; tries++) {
       await new Promise((done) => { setTimeout(done, 4000); });
-      if (base.site !== site) return; // published again since
+      if (!ui || base.site !== site) return; // signed out or published again since
       try {
         const text = await (await fetch(`/content.js?${Date.now()}`, { cache: "no-store" })).text();
         if (!FORMAT.same(FORMAT.editable(FORMAT.parse(text)), site)) continue;
-        if (ui.state.dataset.hold) hold(svg(ICONS.tick), "Live now");
+        if (ui?.state.dataset.hold) hold(svg(ICONS.tick), "Live now");
         toast("Your changes are live", "See them", () => window.open("/", "_blank", "noopener"));
         return;
       } catch { /* offline for a moment: try again */ }
     }
-    if (ui.state.dataset.hold) hold("Saved. It’s taking longer than usual to go live");
+    if (ui?.state.dataset.hold) hold("Saved. It’s taking longer than usual to go live");
   }
 
   /* ---------- Opening ---------- */

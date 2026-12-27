@@ -1,7 +1,7 @@
 @echo off
 rem Double-click to preview the site at http://localhost:5500. Close this window to stop.
 rem The edit page is at http://localhost:5500/admin/ and needs Node.js.
-rem Uses Node.js if it's installed (tools\serve.js), otherwise Python. With neither, opens index.html directly.
+rem Uses Node.js if it's installed (tools\serve.js), otherwise runs a static preview with Python.
 cd /d "%~dp0"
 
 where node >nul 2>&1
@@ -17,8 +17,8 @@ start "" index.html
 goto :eof
 
 :python
-start "" http://localhost:5500
-python -m http.server 5500 --bind 127.0.0.1
+start "" http://127.0.0.1:5500
+python tools\serve.py
 goto :eof
 
 :node
