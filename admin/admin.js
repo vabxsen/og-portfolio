@@ -802,8 +802,8 @@
   function signIn(words) {
     ui = null;
     document.querySelectorAll("dialog").forEach((dialog) => dialog.remove());
-    app.replaceChildren(h("main", { class: "panel door" }, h("span", { class: "mark", "aria-hidden": "true" }), h("h1", {}, "Edit my site"),
-      h("p", {}, words || "Only you can get in here."),
+    app.replaceChildren(h("main", { class: "panel door" }, h("span", { class: "mark", "aria-hidden": "true" }), h("h1", {}, "Portfolio Admin"),
+      h("p", {}, words || "Access is limited to the site owner."),
       h("a", { class: "dark", href: `${ASK}?do=signin` }, "Sign in with GitHub"), h("a", { class: "quiet", href: "/" }, "Back to the site")));
   }
 
