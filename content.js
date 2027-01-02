@@ -1,7 +1,7 @@
 // All site content lives here. To use your own photos, drop them in ./assets
 // and point the paths below at them (e.g. image: "assets/scoop.png").
 const SITE = {
-  // The About section's dot-matrix portrait. Its dots are in about-map.js, made from the photo with tools/portrait.py
+  // The About section's dot-matrix portrait. Its dots are in about-map.js, made from the photo with tools/portrait.html
   // (the photo itself is never published). Delete about-map.js's script tag to hide it.
   about: {},
 
@@ -21,7 +21,7 @@ const SITE = {
   posters: ["Scoop", "WindFox Studio", "Gecko AI", "Zenode", "Caden"],
 
   // Used by the hero posters, the Work list and the project detail pop-up.
-  // gallery: images shown in the pop-up. summary/features come from each repo's README.
+  // gallery: screenshots, kept but not shown (the pop-up shows the logo). summary/features come from each repo's README.
   // Everything in this file is public. art: the name its artwork has in art.js, if the project was renamed.
   // `cats` must match a service `cat` below so the What I Build keys can filter the Work list.
   projects: [

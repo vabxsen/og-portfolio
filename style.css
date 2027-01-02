@@ -113,19 +113,7 @@ body.is-loading { overflow: hidden; }
 .contact-btn.small { height: 3rem; }
 
 /* ============ Hero ============ */
-/* Device frames — used on the Work covers and in the project sheet gallery */
-.frame { position: relative; flex-shrink: 0; overflow: hidden; background: #000; }
-.frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
-.frame-phone { aspect-ratio: 9 / 19; padding: .3125rem; border-radius: 1.625rem; }
-.frame-phone img { border-radius: 1.3125rem; }
-.frame-browser { aspect-ratio: 16 / 11; border-radius: .75rem; display: flex; flex-direction: column; background: #1c1c1e; }
-.frame-bar { flex: none; height: 1.125rem; background: radial-gradient(circle at .6875rem .5625rem, #ff5f57 .21875rem, transparent .25rem), radial-gradient(circle at 1.4375rem .5625rem, #febc2e .21875rem, transparent .25rem), radial-gradient(circle at 2.1875rem .5625rem, #28c840 .21875rem, transparent .25rem), #2c2c2e; }
-.frame-browser img { flex: 1; min-height: 0; }
-.frame-icon { aspect-ratio: 1; border-radius: 26%; }
-.frame-plain { border-radius: 1.25rem; background: none; }
-.frame-plain img { object-fit: contain; }
-
-/* No screenshot yet: the project's initial as a big dot-matrix letter (--dot = grid spacing) */
+/* A project without a logo: its initial as a big dot-matrix letter (--dot = grid spacing) */
 .ps-initial { --dot: 3.6cqh; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: transparent;
   background: radial-gradient(circle, rgba(0, 0, 0, .82) calc(var(--dot) * .26), transparent calc(var(--dot) * .31)) 0 0 / var(--dot) var(--dot);
   -webkit-background-clip: text; background-clip: text; }
@@ -171,10 +159,13 @@ body.is-loading { overflow: hidden; }
 .hero-nav a, .hero-nav button { text-decoration: underline transparent; text-decoration-thickness: .125rem; text-underline-offset: .3em; transition: text-decoration-color .2s; }
 .hero-nav a:hover, .hero-nav button:hover { text-decoration-color: currentColor; }
 .hero-name { position: absolute; left: calc(var(--edge) - 4 * var(--u)); top: calc(70 * var(--u)); font-family: "Archivo Expanded", "Archivo", var(--font); font-size: calc(204 * var(--u)); font-weight: 900; line-height: 1; letter-spacing: -0.045em; white-space: nowrap; }
-/* Stands in for the name while its letters stretch (script.js) */
+/* Stands in for the name while its letters roll (script.js) */
 .hero-name.is-live { color: transparent; }
 .name-live { position: absolute; inset: 0; color: #0c0c0d; pointer-events: none; user-select: none; }
-.name-live i { position: absolute; left: 0; font-style: normal; line-height: 1; letter-spacing: 0; will-change: transform; }
+.name-live i { position: absolute; font-style: normal; line-height: 1; letter-spacing: 0; clip-path: inset(0 -1em); }
+.name-live span { position: relative; display: block; transition: transform .5s cubic-bezier(.3, 1.25, .4, 1); will-change: transform; }
+.name-live span::after { content: attr(data-char); position: absolute; left: 0; top: 100%; color: var(--magenta); }
+.name-live .is-up span { transform: translateY(-100%); }
 .hero-role { position: absolute; left: var(--edge); top: calc(306 * var(--u)); width: calc(640 * var(--u)); font-size: max(1.0625rem, 27 * var(--u)); line-height: 1.28; font-weight: 500; letter-spacing: 0; }
 .hero-posters { position: absolute; left: var(--edge); right: var(--edge); top: calc(392 * var(--u) - var(--lift)); display: grid; grid-template-columns: repeat(5, 288fr); column-gap: calc(18 * var(--u)); align-items: start; list-style: none; }
 .hero-posters li { position: relative; will-change: transform; }
@@ -237,10 +228,10 @@ body.is-loading { overflow: hidden; }
 /* flow-root keeps the stats strip's bottom margin inside the panel instead of leaking out as a gap */
 .thinking { --nav: 5.125rem; border-radius: 2.5rem; display: flow-root; }
 /* Through the eye: the scene is taller than the screen and its stage sticks to the screen while you scroll through it,
-   so the extra height (2.8 screens) is how long the flight lasts. script.js turns how far through the scene you are
+   so the extra height (3.6 screens) is how long the flight lasts. script.js turns how far through the scene you are
    into the flight. The stage reaches up behind the navbar, so the black runs right up behind it too; the portrait and
    the line centre in the space below it (--nav). svh keeps phones from jumping as their address bar hides. */
-.eye-scene { height: 380vh; height: 380svh; }
+.eye-scene { height: 460vh; height: 460svh; }
 .eye-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: #000; }
 .eye-stage.is-out { background: var(--panel); }
 /* The canvas covers the whole stage, in front of the line: the pink dot shrinks away to uncover it */
@@ -577,7 +568,7 @@ body.is-loading { overflow: hidden; }
    Background follows the project's card colour (--sheet); the title scales with the card (cqw). */
 .project-sheet { position: relative; z-index: 1; width: min(67.5rem, 100%); height: min(48.75rem, 100%); border-radius: var(--radius); overflow: hidden; background: var(--sheet, var(--pink)); container-type: inline-size; }
 /* Slim, arrowless scrollbars on the coloured sheets (instead of the grey system ones) */
-.chat-log, .ps-info, .ps-gallery { overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(0, 0, 0, .3) transparent; }
+.chat-log, .ps-info { overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(0, 0, 0, .3) transparent; }
 /* Fixed grid: top bar, then the words (they scroll on their own) beside the media panel, then Next */
 .ps-body { display: grid; height: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.25rem 2.25rem; padding: 1.625rem 2rem 1.5rem; }
 .ps-top { grid-column: 1 / -1; display: flex; gap: .625rem; align-items: center; min-height: 2.5rem; padding-right: 3.5rem; }
@@ -598,25 +589,17 @@ body.is-loading { overflow: hidden; }
 .ps-features li::before { content: "✦"; position: absolute; left: 0; top: .0625rem; font-size: .75rem; }
 .ps-stack { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: 1.625rem; }
 .ps-stack-label { margin-right: .375rem; font-size: .9375rem; color: var(--ink-64); }
-/* Media panel: one fixed-size stage. Screenshots scroll sideways (centred when they fit);
-   a project without any shows its dotted initial, like its hero card */
+/* The project's logo, like an app icon */
 .ps-media { grid-row: 2; grid-column: 2; position: relative; border-radius: 1.5rem; background: rgba(255, 255, 255, .28); overflow: hidden; container-type: size; }
-.ps-gallery { display: flex; gap: 1rem; align-items: center; height: 100%; padding: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; }
-.ps-gallery > * { flex: none; scroll-snap-align: center; }
-.ps-gallery > :first-child { margin-left: auto; }
-.ps-gallery > :last-child { margin-right: auto; }
-.ps-gallery .frame-phone { height: calc(100cqh - 2rem); }
-.ps-gallery .frame-browser { width: min(100cqw - 2rem, (100cqh - 2rem) * 16 / 11); }
-.ps-gallery .frame-icon { height: min(56cqh, 56cqw); }
-.ps-gallery .frame-wide { height: calc(100cqh - 2rem); aspect-ratio: auto; }
-.ps-gallery .frame-wide img { width: auto; }
+.ps-icon { position: absolute; inset: 0; margin: auto; width: min(58cqh, 58cqw); height: min(58cqh, 58cqw); border-radius: 24%; overflow: hidden; box-shadow: 0 1.25rem 2rem -1rem rgba(0, 0, 0, .4); }
+.ps-icon svg { display: block; width: 100%; height: 100%; }
 .ps-initial { position: absolute; left: 50%; top: 50%; translate: -50% -50%; --dot: 2.6cqh; font-size: 92cqh; }
 .ps-foot { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 .ps-next { padding: .75rem 1.25rem; border-radius: 12.5rem; background: #000; color: #fff; font-size: 1.125rem; letter-spacing: -0.01em; transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
 .ps-next:hover { transform: translateX(.25rem); }
 .project-sheet .close-btn { position: absolute; top: 1.375rem; right: 1.5rem; z-index: 3; float: none; }
-/* Opened from the wall of posters: the page fills the window in the poster's colours (--sheet, --title, --line) and the
-   poster itself is the first picture. .ps-flyer is the copy that flies between the wall and the page, .ps-flood the colour
+/* Opened from the wall of posters: the page fills the window in the poster's colours (--sheet, --title, --line) and its
+   logo stands on that, without the rest of the poster (.ps-paper). .ps-flyer is the copy that flies between the wall and the page, .ps-flood the colour
    that spreads behind it */
 .project-layer.is-poster { padding: 0; }
 .project-layer.is-poster::before { background: #000; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -625,18 +608,18 @@ body.is-loading { overflow: hidden; }
 .is-poster .project-sheet h2 { color: var(--title); } .is-poster .ps-tagline { color: var(--line); }
 .is-poster .ps-chip { background: rgba(0, 0, 0, .08); }
 .is-poster .ps-media { border-radius: 0; background: none; }
-.is-poster .ps-gallery { padding: .75rem 1.25rem 2rem; }
-.ps-poster { width: min(100cqw - 2.5rem, (100cqh - 2.75rem) * 5 / 7); aspect-ratio: 5 / 7; box-shadow: 0 .0625rem .125rem rgba(0, 0, 0, .2), 0 1rem 1.75rem -.75rem rgba(0, 0, 0, .33); }
-.ps-poster svg { display: block; width: 100%; height: 100%; }
-.is-poster .ps-gallery .frame-phone, .is-poster .ps-gallery .frame-wide { height: calc(100cqh - 2.75rem); }
+.ps-poster { position: absolute; left: 50%; top: 50%; width: min(100cqw, 82cqh); aspect-ratio: 5 / 7; translate: -50% calc(-50% + (350 - var(--middle)) / 7 * 1%); } /* so the logo's middle is in the middle */
+.ps-poster svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ps-poster .ps-paper { visibility: hidden; }
+.ps-flyer .ps-paper { visibility: visible; will-change: opacity; box-shadow: 0 .0625rem .125rem rgba(0, 0, 0, .2), 0 1rem 1.75rem -.75rem rgba(0, 0, 0, .33); }
 .ps-flood { position: absolute; inset: 0; border-radius: inherit; background: var(--sheet); transform-origin: 0 0; will-change: transform; }
 .project-sheet.is-bare { background: none; }
-.ps-flyer { position: absolute; z-index: 2; pointer-events: none; will-change: transform; }
+.ps-flyer { position: absolute; translate: none; z-index: 2; pointer-events: none; will-change: transform; }
 .is-dark { color: #fff; }
 .is-dark .ps-chip { background: rgba(255, 255, 255, .16); }
 .is-dark .ps-count, .is-dark .ps-stack-label { color: rgba(255, 255, 255, .8); }
 .is-dark .ps-features li { color: rgba(255, 255, 255, .88); }
-.is-dark .ps-info, .is-dark .ps-gallery { scrollbar-color: rgba(255, 255, 255, .4) transparent; }
+.is-dark .ps-info { scrollbar-color: rgba(255, 255, 255, .4) transparent; }
 .is-dark .ps-btn { border-color: #fff; }
 .is-dark .ps-btn:hover, .is-dark .ps-btn-dark, .is-dark .ps-next { background: #fff; color: #000; }
 .is-dark .ps-btn-dark:hover { background: #000; color: #fff; }
@@ -762,12 +745,7 @@ textarea.chat-field { max-height: 10rem; resize: none; }
   .ps-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 36% minmax(0, 1fr) auto; gap: .875rem; padding: 1.125rem 1.125rem 1rem; }
   .ps-media { grid-row: 2; grid-column: 1; border-radius: 1.125rem; }
   .ps-info { grid-row: 3; grid-column: 1; }
-  .ps-gallery { gap: .75rem; padding: .75rem; } .ps-gallery .frame-phone, .ps-gallery .frame-wide { height: calc(100cqh - 1.5rem); }
-  .ps-gallery .frame-browser { width: min(100cqw - 1.5rem, (100cqh - 1.5rem) * 16 / 11); }
   .is-poster .ps-body { grid-template-rows: auto 46% minmax(0, 1fr) auto; padding: 1.125rem 1.125rem 1rem; }
-  .is-poster .ps-gallery { padding: .5rem 1.25rem 1.75rem; }
-  .ps-poster { width: min(100cqw - 2.5rem, (100cqh - 2.25rem) * 5 / 7); }
-  .is-poster .ps-gallery .frame-phone, .is-poster .ps-gallery .frame-wide { height: calc(100cqh - 2.25rem); }
   .project-sheet h2 { font-size: min(12cqw, 3.5rem); } .ps-tagline { font-size: 1.5rem; }
   .ps-summary { font-size: 1.0625rem; } .ps-btn, .ps-next { font-size: 1rem; }
   /* Phones: badge centred on the cards' edge, with room left above the intro text */

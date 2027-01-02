@@ -27,24 +27,25 @@ const ART = (() => {
   };
 
   // Each poster is a 500 x 700 drawing: colours, where the words go (y; size: a smaller name, for a long one), and the project's real logo on a simple pattern.
+  // The logo is the last thing it draws, and `middle` is how far down its middle is: an opened project shows it on its own.
   const range = (n) => [...Array(n).keys()];
   const POSTER_ART = {
     // The bird in front of a sun
-    "Scoop": { bg: "#f7a98b", ink: "#1f1e20", y: 82, draw: () => `${[["#ffc4ad", 306], ["#ef3b1d", 258], ["#ffe6da", 210]].map(([fill, r]) => `<circle cx="250" cy="446" r="${r}" fill="${fill}"/>`).join("")}
+    "Scoop": { bg: "#f7a98b", ink: "#1f1e20", middle: 446, y: 82, draw: () => `${[["#ffc4ad", 306], ["#ef3b1d", 258], ["#ffe6da", 210]].map(([fill, r]) => `<circle cx="250" cy="446" r="${r}" fill="${fill}"/>`).join("")}
       <g transform="translate(250 446) scale(.63) translate(-514 -514)">${LOGOS.scoop}</g>` },
     // The fox in front of rays
-    "WindFox Studio": { bg: "#0d4a36", ink: "#fff", y: 622, size: 58, draw: () => `${range(12).map((i) => {
+    "WindFox Studio": { bg: "#0d4a36", ink: "#fff", middle: 286, y: 622, size: 58, draw: () => `${range(12).map((i) => {
       const [from, to] = [i * 30, i * 30 + 15].map((deg) => `${(250 + 640 * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${(286 + 640 * Math.sin(deg * Math.PI / 180)).toFixed(1)}`);
       return `<path d="M250 286L${from}L${to}Z" fill="#125a43"/>`;
     }).join("")}
       <g transform="translate(250 286) scale(.5) translate(-512 -522)">${LOGOS.windfox}</g>` },
     // The curled g, as big as the paper allows, in black and white
-    "Gecko AI": { bg: "#fff", ink: "#000", y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko}</g>` },
+    "Gecko AI": { bg: "#fff", ink: "#000", middle: 422, y: 82, draw: () => `<g transform="translate(250 422) scale(.65) translate(-624 -631)">${LOGOS.gecko}</g>` },
     // The ribbon Z over a dotted page
-    "Zenode": { bg: "#0b0b0f", ink: "#fb923c", ink2: "#fff", y: 622, draw: () => `${range(20).flatMap((row) => range(18).map((col) => `<circle cx="${14 + col * 28 + (row % 2 ? 14 : 0)}" cy="${14 + row * 28}" r="1.6" fill="#44444f"/>`)).join("")}
+    "Zenode": { bg: "#0b0b0f", ink: "#fb923c", ink2: "#fff", middle: 286, y: 622, draw: () => `${range(20).flatMap((row) => range(18).map((col) => `<circle cx="${14 + col * 28 + (row % 2 ? 14 : 0)}" cy="${14 + row * 28}" r="1.6" fill="#44444f"/>`)).join("")}
       <g transform="translate(250 286) scale(10) translate(-32 -32)">${LOGOS.zenode}</g>` },
     // The folded page on top of a fan of other pages
-    "Caden": { bg: "#1f49ff", ink: "#fff", y: 82, draw: () => `<g transform="translate(250 428) scale(8) translate(-54 -54)">${[["#3a60ff", 24], ["#5a7bff", 12]].map(([fill, turn]) => `<path transform="rotate(${turn} 54 54)" d="${CADEN_PAGE}" fill="${fill}"/>`).join("")}
+    "Caden": { bg: "#1f49ff", ink: "#fff", middle: 428, y: 82, draw: () => `<g transform="translate(250 428) scale(8) translate(-54 -54)">${[["#3a60ff", 24], ["#5a7bff", 12]].map(([fill, turn]) => `<path transform="rotate(${turn} 54 54)" d="${CADEN_PAGE}" fill="${fill}"/>`).join("")}
       <path d="M38 29H60L74 43V75A4 4 0 0 1 70 79H38A4 4 0 0 1 34 75V33A4 4 0 0 1 38 29Z" fill="#1f49ff" stroke="#1f49ff" stroke-width="1.6"/>
       ${LOGOS.caden}</g>` },
   };
@@ -95,7 +96,7 @@ const ART = (() => {
     const drawing = letter
       ? `<text class="poster-letter" x="30" y="610" fill="${ink}">${letter.replace(/[&<]/g, "")}</text>`
       : `<g transform="translate(250 420) scale(4.4) translate(-50 -50)">${art}</g>`;
-    return { bg, ink, y: 82, size: Math.min(66, Math.round(840 / project.name.length)), draw: () => drawing };
+    return { bg, ink, middle: 420, y: 82, size: Math.min(66, Math.round(840 / project.name.length)), draw: () => drawing };
   }
 
   return { icon, poster, isDark };

@@ -13,9 +13,9 @@ The easy way is the [edit page](#edit-page). By hand, everything you'd change li
 
 | What | Key |
 | --- | --- |
-| Public projects: name, tagline, stack, links, pop-up screenshots (`gallery`), `summary` and `features` | `projects` |
+| Public projects: name, tagline, stack, links, screenshots (`gallery`, kept but not shown), `summary` and `features` | `projects` |
 | The hero's five posters: which projects, left to right. Artwork made for a project is in `art.js`; without it, the poster shows its icon or first letter | `posters` |
-| Dot-matrix portrait in the About section. Only its dots are published, never the photo. To change the photo, or the dot count, crop and brightness, run `tools/portrait.py` | `about-map.js` |
+| Dot-matrix portrait in the About section. Only its dots are published, never the photo. To change the photo, or the dot count, outlines and contrast, open `tools/portrait.html` in a browser | `about-map.js` |
 | Stat circles under "Always building" | `stats` |
 | Tools strip, What I Build keys (their pictures come from `tools/keys.html`), big scrolling social links | `tools`, `services`, `bigLinks` |
 | Journey timeline, oldest first (add `when: "2022"` to a stage to show a year), and the black card that ends it | `journey`, `journeyEnd` |

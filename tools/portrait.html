@@ -1,0 +1,180 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Portrait dots</title>
+<!-- Makes about-map.js, the dots of the About section's portrait, from a photo that stays on this computer.
+     Open this file in a browser, pick the photo, and put the file it saves in the site's folder.
+     Only the size and colour of each dot are saved, never the photo. Another photo needs its own numbers below, all in
+     its pixels. -->
+<style>
+  body { margin: 0; padding: 2rem; background: #000; color: #fff; font: 1rem/1.5 system-ui, sans-serif; }
+  canvas { display: block; margin: 1rem 0; max-width: 100%; }
+</style>
+<input type="file" accept="image/*"> <a hidden download="about-map.js">Save about-map.js</a>
+<canvas></canvas>
+<script>
+  const SIZE = 1254; // the photo is this big, square
+  const COLUMNS = 190; // dots across. Everything in about-map.js is counted in these
+  const EYE = [236.5, 825]; // the duck's pupil, which you fly into
+  const VIEW = [156, 172], MIDDLE = [80, 86.5]; // how much of it must fit on the screen, across and down, and its middle. In dots
+  // Each layer is a grid of dots of its own: `per` of them to a dot of the first, and where it starts and ends
+  const LAYERS = [
+    { who: "me", per: 1, from: [0, 0], to: [190, 190] },
+    { who: "duck", per: 1.5, from: [6, 98], to: [54, 172] },
+    // Within `reach` of the eye, the dots of both split into these as you zoom in: nine for each of the duck's
+    { who: "both", per: 4.5, from: [4, 94], to: [68, 156], reach: 30 },
+  ];
+  const TINTS = 40; // how many colours the duck has
+  const BIGGEST = 0.48, SMALLEST = 0.07; // dot radius, as a share of the space between dots
+  // Roughly round each of them. Inside, near the outline, only warm pixels count: the background is black and white
+  const ME = [[20, 1254], [92, 1128], [150, 1104], [330, 1070], [330, 1012], [442, 944], [480, 962], [470, 945], [428, 925], [428, 880],
+    [396, 892], [366, 862], [372, 800], [364, 770], [368, 712], [312, 690], [316, 632], [240, 628], [176, 566], [146, 420], [150, 372],
+    [196, 240], [300, 160], [384, 92], [520, 40], [650, 36], [770, 56], [862, 86], [968, 196], [1016, 290], [1030, 400], [1026, 560],
+    [1002, 690], [962, 790], [980, 838], [1040, 868], [1254, 986], [1254, 1254]];
+  const DUCK = [[56, 800], [60, 742], [130, 690], [160, 664], [228, 672], [296, 742], [306, 800], [332, 846], [326, 868], [296, 888],
+    [320, 912], [340, 950], [330, 1000], [318, 1030], [342, 1066], [240, 1084], [236, 1096], [150, 1122], [136, 1104], [150, 1064],
+    [88, 1040], [64, 990], [70, 930], [130, 896], [76, 862]];
+  const ANGRY = [[52, 672], [134, 672], [134, 758], [52, 758]]; // the red mark by its head
+
+  const share = (v, from, to) => Math.max(0, Math.min(1, (v - from) / (to - from)));
+  const sheet = (draw) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE });
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    draw(ctx);
+    return ctx.getImageData(0, 0, SIZE, SIZE).data;
+  };
+
+  /** How light each pixel's dot should be, 0-1, and whether it belongs to the duck. */
+  function readPhoto(photo) {
+    const blurred = (radius) => sheet((ctx) => { if (radius) ctx.filter = `blur(${radius}px)`; ctx.drawImage(photo, 0, 0, SIZE, SIZE); });
+    const inside = (points, soft) => sheet((ctx) => {
+      ctx.filter = `blur(${soft}px)`;
+      ctx.beginPath();
+      points.forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.fill();
+    });
+    const raw = blurred(0);
+    const [crisp, sharp, fine, edge, mid, area] = [0.5, 1.3, 3, 6, 22, 75].map(blurred);
+    const me = inside(ME, 5), duck = inside(DUCK, 4), angry = inside(ANGRY, 2);
+    const light = new Float32Array(SIZE * SIZE), close = new Float32Array(SIZE * SIZE), isDuck = new Uint8Array(SIZE * SIZE);
+    for (let n = 0; n < SIZE * SIZE; n++) {
+      const i = n * 4, x = n % SIZE, y = Math.floor(n / SIZE);
+      const of = (data) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const most = Math.max(raw[i], raw[i + 1], raw[i + 2]), least = Math.min(raw[i], raw[i + 1], raw[i + 2]);
+      const warm = share((most - least) / (most + 12), 0.12, 0.3);
+      const within = Math.max(me[i + 3], duck[i + 3]) / 255;
+      const deep = share(within, 0.55, 1);
+      const mine = Math.max(deep, warm * share(within, 0.02, 0.3)) * (1 - (1 - warm) * share(most, 90, 160) * (1 - deep));
+      const red = (angry[i + 3] / 255) * share(raw[i] - Math.max(raw[i + 1], raw[i + 2]), 40, 110);
+      const melt = share(y, SIZE, 1120) * share(x, SIZE, 1150); // the jumper melts into the black
+      const s = of(sharp), c = of(crisp);
+      isDuck[n] = Math.max(duck[i + 3] / 255, red) > 0.5 ? 1 : 0;
+      // More contrast between areas, and along edges. Seen whole, the small duck needs more of it than up close
+      const whole = isDuck[n]
+        ? s + 0.9 * (s - of(mid)) * Math.min(1, of(mid) / 60) + 1.5 * (s - of(fine)) + 0.8 * (s - of(edge))
+        : s + 0.75 * (s - of(area)) * Math.min(1, of(area) / 60) + 1.1 * (s - of(edge)) + 0.5 * (s - of(mid));
+      const near = isDuck[n] ? c + 0.5 * (c - of(edge)) + 0.5 * (c - of(mid)) : whole;
+      [[light, whole], [close, near]].forEach(([to, v]) => {
+        const t = share(v, 16, 218);
+        to[n] = Math.max(red, t ** (0.7 + 0.75 * t) * mine * melt);
+      });
+    }
+    return { raw, light, close, isDuck };
+  }
+
+  /** The dots of one layer. */
+  function readLayer({ raw, light, close, isDuck }, { who, per, from, to, reach }) {
+    const cell = SIZE / COLUMNS / per, eye = EYE.map((v) => v / SIZE * COLUMNS);
+    const columns = Math.round((to[0] - from[0]) * per), rows = Math.round((to[1] - from[1]) * per);
+    const dots = new Uint8Array(columns * rows), colors = [];
+    const tone = reach ? close : light;
+    for (let n = 0; n < columns * rows; n++) {
+      const left = from[0] * SIZE / COLUMNS + (n % columns) * cell, top = from[1] * SIZE / COLUMNS + Math.floor(n / columns) * cell;
+      // In blocks of 2 by 2, so no dot splits only in part
+      if (reach && Math.hypot(...[left, top].map((v, i) => Math.floor((v + cell / 2) / SIZE * COLUMNS / 2) * 2 + 1 - eye[i])) > reach) continue;
+      let all = 0, lit = 0, ducks = 0;
+      const color = [0, 0, 0];
+      for (let y = Math.max(0, Math.floor(top)); y < Math.min(SIZE, top + cell); y++) {
+        for (let x = Math.max(0, Math.floor(left)); x < Math.min(SIZE, left + cell); x++) {
+          const part = (Math.min(x + 1, left + cell) - Math.max(x, left)) * (Math.min(y + 1, top + cell) - Math.max(y, top)), i = y * SIZE + x;
+          if (part <= 0) continue;
+          all += part;
+          lit += tone[i] * part;
+          ducks += isDuck[i] * part;
+          color.forEach((_, c) => { color[c] += raw[i * 4 + c] * (tone[i] + 0.001) * part; });
+        }
+      }
+      const ofDuck = ducks / all > 0.45;
+      if (!all || (who === "me" && ofDuck) || (who === "duck" && !ofDuck)) continue;
+      const radius = Math.min(1, lit / all) ** 0.9 * BIGGEST;
+      if (radius < SMALLEST) continue;
+      dots[n] = Math.round(radius / 0.5 * 63) * 4; // in 64 steps, which pack smaller
+      if (who === "me") continue;
+      if (!ofDuck) { colors.push([255, 255, 255]); continue; }
+      // The dot's size says how light it is, so its colour is as bright as it goes
+      const sum = color.map((v) => v / (lit + 0.001 * all)), most = Math.max(...sum, 1), grey = (sum[0] + sum[1] + sum[2]) / 3;
+      const up = Math.min(6, (150 + 105 * Math.min(1, most / 204)) / most);
+      colors.push(sum.map((v) => Math.max(0, Math.min(255, (grey + (v - grey) * 1.12) * up))));
+    }
+    return { per, from, columns, rows, near: Boolean(reach), dots, colors };
+  }
+
+  /** The `count` colours that stand in best for all of them (k-means). The first is white. */
+  function pickTints(colors, count) {
+    const far = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+    const nearest = (color, tints) => tints.reduce((best, tint, i) => (far(color, tint) < far(color, tints[best]) ? i : best), 0);
+    let tints = [[255, 255, 255]];
+    while (tints.length < count) tints.push(colors.reduce((worst, c) => { const d = far(c, tints[nearest(c, tints)]); return d > worst.d ? { c, d } : worst; }, { d: -1 }).c);
+    for (let round = 0; round < 12; round++) {
+      const sums = tints.map(() => [0, 0, 0, 0]);
+      colors.forEach((c) => { const sum = sums[nearest(c, tints)]; c.forEach((v, i) => { sum[i] += v; }); sum[3]++; });
+      tints = tints.map((tint, i) => (i && sums[i][3] ? sums[i].slice(0, 3).map((v) => v / sums[i][3]) : tint));
+    }
+    return { tints: tints.map((t) => t.map(Math.round)), nearest: (c) => nearest(c, tints) };
+  }
+
+  const pack = (bytes) => { let text = ""; bytes.forEach((b) => { text += String.fromCharCode(b); }); return btoa(text); };
+  const round = (v) => Math.round(v * 10) / 10;
+
+  window.makeMap = async (photo) => {
+    const layers = LAYERS.map((layer) => readLayer(readPhoto.last ||= readPhoto(photo), layer));
+    const { tints, nearest } = pickTints(layers.flatMap((l) => l.colors), TINTS);
+    const hex = tints.map((t) => t.map((v) => v.toString(16).padStart(2, "0")).join("")).join(" ");
+    const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
+    canvas.width = canvas.height = 1140;
+    layers.filter((l) => !l.near).forEach((l) => {
+      let n = 0;
+      l.dots.forEach((size, i) => {
+        if (!size) return;
+        ctx.fillStyle = l.colors.length ? `rgb(${tints[nearest(l.colors[n++])]})` : "#fff";
+        ctx.beginPath();
+        ctx.arc((l.from[0] + ((i % l.columns) + 0.5) / l.per) * 6, (l.from[1] + (Math.floor(i / l.columns) + 0.5) / l.per) * 6, size / 510 / l.per * 6, 0, 7);
+        ctx.fill();
+      });
+    });
+    return `// The dots of the About section's portrait, you and the duck. Made from the photo with tools/portrait.html, so the photo
+// itself is never published. Everything is counted in dots of the first layer, from the top left.
+// Each layer is a grid, \`per\` of its dots to one of the first. \`dots\` is how big each is, row by row, and \`tints\` is which
+// of \`colors\` each has, leaving out the empty ones (base64). Without tints they're white.
+// As you zoom into the duck's eye, the dots there split into those of the \`near\` layers.
+SITE.about.map = {
+  eye: [${EYE.map((v) => round(v / SIZE * COLUMNS)).join(", ")}], // where you fly in
+  view: [${VIEW.join(", ")}], // how much of it must fit on the screen, across and down
+  middle: [${MIDDLE.join(", ")}],
+  colors: "${hex}",
+  layers: [
+${layers.map((l) => `    { per: ${l.per}, from: [${l.from.join(", ")}], columns: ${l.columns}, rows: ${l.rows},${l.near ? " near: true," : ""}
+      dots: "${pack(l.dots)}"${l.colors.length ? `,
+      tints: "${pack(l.colors.map(nearest))}"` : ""} },`).join("\n")}
+  ],
+};
+`;
+  };
+
+  document.querySelector("input").onchange = async (e) => {
+    readPhoto.last = null;
+    const text = await window.makeMap(await createImageBitmap(e.target.files[0]));
+    const link = document.querySelector("a");
+    link.href = URL.createObjectURL(new Blob([text.replace(/\n/g, "\r\n")], { type: "text/javascript" }));
+    link.hidden = false;
+  };
+</script>

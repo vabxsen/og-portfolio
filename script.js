@@ -45,22 +45,6 @@
   /** @param {{ live?: string, source?: string }} project */
   const primaryUrl = (project) => project.live || project.source;
 
-  /**
-   * A screenshot inside a device frame.
-   * @param {{ src: string, kind: "phone" | "browser" | "icon" | "plain" }} shot
-   */
-  function framedShot(shot, alt) {
-    const frame = el("div", `frame frame-${shot.kind}`);
-    if (shot.kind === "browser") frame.appendChild(el("span", "frame-bar"));
-    const img = el("img");
-    img.src = shot.src;
-    img.alt = alt;
-    img.loading = "lazy";
-    img.draggable = false;
-    frame.appendChild(img);
-    return frame;
-  }
-
   function openProjectButton(label, index, className) {
     const btn = el("button", className, label);
     btn.type = "button";
@@ -76,13 +60,17 @@
     return node;
   }
 
-  function posterDrawing(index) {
+  /** @param {"logo" | "paper"} [part] only the project's logo, or only what is around it */
+  function posterDrawing(index, part) {
     const p = SITE.projects[index];
     const look = ART.poster(p, index);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 500 700");
     svg.setAttribute("aria-hidden", "true");
     svg.innerHTML = `<rect width="500" height="700" fill="${look.bg}"/>${look.draw()}`;
+    const logo = svg.lastElementChild;
+    if (part === "logo") { svg.replaceChildren(logo); return svg; }
+    if (part === "paper") logo.remove();
     const name = posterText("poster-name", look.y, look.ink, p.name);
     if (look.size) name.style.fontSize = `${look.size}px`;
     svg.append(name, posterText("poster-tagline", look.y + 42, look.ink2 || look.ink, p.tagline));
@@ -110,150 +98,118 @@
       .observe(document.querySelector(".hero-name"));
   }
 
-  /* ---------- Hero: the name stretches round the cursor ---------- */
-  // Lengths are in ems, so it feels the same at any size
-  const NAME_STRETCH = {
-    wider: 1.25, // how much a letter under the cursor widens; the others narrow to make room, so the name keeps its width
-    taller: 0.17,
-    reach: 0.8,
-    spring: 210,
-    damping: 14,
-    wave: { speed: 7.5, width: 0.5, power: 0.75 },
-    oversize: 1.8, // letters are drawn this much bigger and scaled down, so they stay sharp when stretched
-  };
+  /* ---------- Hero: the letters of the name roll over ---------- */
+  // A letter under the cursor rolls up to a pink copy of itself, and rolls back once the cursor has moved on
+  const NAME_ROLL = { hold: 300, apart: 85 }; // ms: how long a letter stays pink, and the gap between letters when they all go
   let heroIsBuilt = () => {};
   const heroBuilt = new Promise((resolve) => { heroIsBuilt = resolve; }); // heavy work further down the page waits for this
-  let waveName = () => {}; // sends one wave through the name, left to right
+  let rollName = () => {}; // rolls every letter once, left to right
 
-  function setupNameStretch() {
+  function setupNameRoll() {
     const hero = document.querySelector(".hero");
     const name = hero.querySelector(".hero-name");
     if (reduceMotion) return;
-    // The heading itself stays as it is. While it moves, a copy made of separate letters stands in for it
+    // The heading itself stays as it is. While letters roll, a copy made of separate letters stands in for it
     const copy = el("span", "name-live");
     copy.setAttribute("aria-hidden", "true");
-    const ctx = el("canvas").getContext("2d");
-    const cursor = { x: 0, y: 0, atX: 0, atY: 0, on: false, pull: 0 };
-    let letters = [];
-    let lines = [];
-    let waves = [];
+    let letters = []; // empty while the real heading shows
     let size = 0;
-    let raf = 0;
-    let last = 0;
+    let at = null; // where the cursor was last, from the heading's corner
+    let over = null; // the letter under it
+    let settling = 0;
 
     function goLive() {
+      if (letters.length) return true;
+      if (motionPaused || document.body.classList.contains("is-loading")) return false;
       const text = name.firstChild;
-      const style = getComputedStyle(name);
       const box = name.getBoundingClientRect();
-      size = parseFloat(style.fontSize);
-      ctx.font = `${style.fontWeight} 100px ${style.fontFamily}`;
-      const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: under } = ctx.measureText("V");
-      const big = size * NAME_STRETCH.oversize;
-      const baseline = big * (0.5 + (up - under) / 200); // from the top of a letter's box
+      size = parseFloat(getComputedStyle(name).fontSize);
       const range = document.createRange();
-      letters = [...text.data].map((char, i) => {
+      [...text.data].forEach((char, i) => {
+        if (!char.trim()) return;
         range.setStart(text, i);
         range.setEnd(text, i + 1);
         const r = range.getBoundingClientRect();
-        const node = el("i", "", char.trim());
-        const base = r.top - box.top + (up / 100) * size;
-        node.style.cssText = `font-size:${big}px;top:${base - baseline}px;transform-origin:0 ${baseline}px`;
-        return { node, left: r.left - box.left, width: r.width, x: r.left - box.left + r.width / 2, y: base - size * 0.35, base: Math.round(base), s: 0, v: 0 };
-      }).filter((l) => l.width);
-      lines = [...new Set(letters.map((l) => l.base))].map((base) => letters.filter((l) => l.base === base));
+        const left = r.left - box.left;
+        const top = r.top - box.top;
+        const node = el("i");
+        node.style.left = `${left}px`;
+        node.style.top = `${top}px`;
+        const roll = el("span", "", char);
+        roll.dataset.char = char; // the pink one (style.css)
+        node.append(roll);
+        letters.push({ node, left, right: left + r.width, top, bottom: top + size, up: false, timer: 0 });
+      });
       copy.replaceChildren(...letters.map((l) => l.node));
-      draw();
       name.append(copy);
       name.classList.add("is-live");
+      // Put the copy exactly over the heading. (Measuring also lets the first letter roll, where it would have jumped)
+      range.selectNodeContents(letters[0].node);
+      const off = letters[0].top - (range.getBoundingClientRect().top - box.top);
+      letters.forEach((l) => { l.node.style.top = `${l.top + off}px`; });
+      settle();
+      return true;
     }
 
     function rest() {
-      raf = 0;
-      waves = [];
+      clearTimeout(settling);
+      letters.forEach((l) => clearTimeout(l.timer));
+      letters = [];
+      over = null;
       copy.remove();
       name.classList.remove("is-live");
     }
-
-    function draw() {
-      lines.forEach((line) => {
-        const full = line.reduce((sum, l) => sum + l.width, 0);
-        const room = full / line.reduce((sum, l) => sum + l.width * (1 + NAME_STRETCH.wider * l.s), 0);
-        let x = line[0].left;
-        line.forEach((l) => {
-          const wide = Math.max(0.3, (1 + NAME_STRETCH.wider * l.s) * room);
-          l.node.style.transform = `translate3d(${x}px,0,0) scale(${wide / NAME_STRETCH.oversize},${(1 + NAME_STRETCH.taller * l.s) / NAME_STRETCH.oversize})`;
-          x += l.width * wide;
-        });
-      });
+    function settle() { // back to the real heading, once the last letter has rolled back
+      clearTimeout(settling);
+      settling = setTimeout(() => { if (!letters.some((l) => l.up)) rest(); }, 900);
     }
 
-    function move(dt) {
-      const near = NAME_STRETCH.reach * size;
-      const { speed, width, power } = NAME_STRETCH.wave;
-      cursor.pull += ((cursor.on ? 1 : 0) - cursor.pull) * (1 - Math.exp(-dt * 12));
-      cursor.atX += (cursor.x - cursor.atX) * (1 - Math.exp(-dt * 22));
-      cursor.atY += (cursor.y - cursor.atY) * (1 - Math.exp(-dt * 22));
-      waves.forEach((w) => { w.age += dt; });
-      letters.forEach((l) => {
-        let goal = cursor.pull * Math.exp(-(((l.x - cursor.atX) / near) ** 2) - ((l.y - cursor.atY) / (near * 0.75)) ** 2);
-        waves.forEach((w) => {
-          const away = Math.hypot(l.x - w.x, l.y - w.y) / size;
-          goal += w.power * power * Math.exp(-(((away - w.age * speed) / width) ** 2)) * Math.max(0, 1 - away / 9);
-        });
-        l.v += ((goal - l.s) * NAME_STRETCH.spring - l.v * NAME_STRETCH.damping) * dt;
-        l.s += l.v * dt;
-      });
-      waves = waves.filter((w) => w.age * speed < 9);
+    function turn(l, up) {
+      l.up = up;
+      l.node.classList.toggle("is-up", up);
+      if (!up) settle();
     }
+    function rollUp(l) { clearTimeout(l.timer); turn(l, true); }
+    function rollBack(l) { clearTimeout(l.timer); l.timer = setTimeout(() => turn(l, false), NAME_ROLL.hold); }
 
-    function frame(now) {
-      if (motionPaused) { rest(); return; }
-      const passed = Math.min(0.05, Math.max(0, (now - last) / 1000));
-      last = now;
-      const steps = Math.max(1, Math.ceil(passed / 0.004));
-      for (let n = 0; n < steps; n++) move(passed / steps);
-      draw();
-      const still = !waves.length && letters.every((l) => Math.abs(l.s) < 0.002 && Math.abs(l.v) < 0.02);
-      if (still && (!cursor.on || !nearby())) rest();
-      else raf = requestAnimationFrame(frame);
-    }
-
-    const nearby = () => {
-      const w = name.offsetWidth;
-      const h = name.offsetHeight;
-      const edge = (size || h) * 1.2;
-      return cursor.x > -edge && cursor.x < w + edge && cursor.y > -edge && cursor.y < h + edge;
-    };
-    function start() {
-      if (raf || motionPaused || document.body.classList.contains("is-loading")) return;
-      goLive();
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-    }
-    function point(e) {
-      const box = name.getBoundingClientRect();
-      cursor.x = e.clientX - box.left;
-      cursor.y = e.clientY - box.top;
-      if (cursor.pull < 0.05) { cursor.atX = cursor.x; cursor.atY = cursor.y; }
-    }
-    function sendWave(x, y, power) {
-      start();
-      if (raf) waves.push({ x, y, power, age: 0 });
+    const letterAt = (x, y) => letters.find((l) => x >= l.left && x < l.right && y > l.top && y < l.bottom) || null;
+    function leave() {
+      if (over) rollBack(over);
+      over = null;
     }
 
     hero.addEventListener("pointermove", (e) => {
       if (e.pointerType !== "mouse") return;
-      point(e);
-      cursor.on = true;
-      if (nearby()) start();
+      if (motionPaused) { if (letters.length) rest(); return; }
+      const box = name.getBoundingClientRect();
+      const to = { x: e.clientX - box.left, y: e.clientY - box.top };
+      const from = at || to;
+      at = to;
+      const passed = Math.max(from.x, to.x) > 0 && Math.min(from.x, to.x) < box.width && Math.max(from.y, to.y) > 0 && Math.min(from.y, to.y) < box.height;
+      if (!passed || !goLive()) { leave(); return; }
+      // A fast cursor skips letters, so look all the way along its path
+      const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (size * 0.15));
+      for (let n = 1; n < steps; n++) {
+        const l = letterAt(from.x + ((to.x - from.x) * n) / steps, from.y + ((to.y - from.y) * n) / steps);
+        if (l && l !== over) { rollUp(l); rollBack(l); }
+      }
+      const now = letterAt(to.x, to.y);
+      if (now === over) return;
+      leave();
+      over = now;
+      if (now) rollUp(now);
     });
-    hero.addEventListener("pointerleave", () => {
-      if (cursor.on && raf && cursor.pull > 0.5 && nearby()) sendWave(cursor.atX, cursor.atY, 0.6);
-      cursor.on = false;
-    });
-    name.addEventListener("pointerdown", (e) => { point(e); sendWave(cursor.x, cursor.y, 1); }); // a tap or click sends one too
-    window.addEventListener("resize", () => { if (raf) { cancelAnimationFrame(raf); rest(); } });
-    waveName = () => sendWave(0, 0, 1);
+    hero.addEventListener("pointerleave", () => { at = null; leave(); });
+    rollName = () => {
+      if (!goLive()) return;
+      letters.forEach((l, i) => {
+        if (l === over) return;
+        clearTimeout(l.timer);
+        l.timer = setTimeout(() => { rollUp(l); rollBack(l); }, i * NAME_ROLL.apart);
+      });
+    };
+    name.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") rollName(); }); // a tap rolls them all
+    window.addEventListener("resize", () => { if (letters.length) rest(); });
   }
 
   /* ---------- Hero: scrolling away gathers the posters into a pile, which drops behind the next section ---------- */
@@ -2322,25 +2278,25 @@
     }, BLINK_MS);
   }
 
-  /* ---------- Dot-matrix portrait (About): "Through the eye" ---------- */
+  /* ---------- Dot-matrix portrait (About): "Through the eye" of the duck ---------- */
   const DOT_PUSH_RADIUS = 90; // px around the cursor that dots react to
   const DOT_PUSH = 16; // max px a dot is pushed outward
   // Lengths are counted in dots of the portrait. The [from, to] pairs are parts of the scroll through the scene, from
   // 0 (the stage just pinned) to 1 (about to let go)
   const EYE = {
-    appear: [-0.4, 0.3], // the face slowly comes out of the black. In screens of scroll: 0 is when the stage pins
+    appear: [-0.4, 0.3], // the portrait slowly comes out of the black. In screens of scroll: 0 is when the stage pins
     grow: [-0.3, 0.66], // it grows from `small` to its full size. In screens too
     small: 0.3,
-    burst: [0.24, 0.45], // it comes apart, into the distance
-    fly: [0.28, 0.63], // you fly through its dots, into the eye, until the last dot fills the screen
+    zoom: [0.2, 0.44], // you close in on the duck's eye, until it's `closeUp` times as big
+    closeUp: 13,
+    split: [3.6, 8.5], // how big it is while the dots split into finer ones
+    fly: [0.49, 0.74], // you fly in through the pupil, past the dots, until the last dot fills the screen
     last: [0.4, 0.65], // the last dot, a pink one, shows up in this part of the flight
-    land: [0.66, 0.88], // the pink shrinks into the line's full stop
-    lens: 124, // how far away the face is
+    land: [0.76, 0.93], // the pink shrinks into the line's full stop
+    lens: 124, // how far away the portrait is
     deep: 198, // how far the dots scatter. The last one waits at the end
     trail: 10, // how long a tail they fly with
     dot: 1.1, // the last one's radius
-    view: [106, 134], // how much of the portrait fits in the stage, across and down
-    middle: [65.6, 66], // the spot of the portrait that's in the middle
     maxPixels: 6e6,
   };
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -2350,25 +2306,45 @@
   const EYE_DOT_VERTEX = `
     precision highp float;
     attribute vec2 aCorner;
-    attribute vec3 aDot; // place and radius
-    attribute vec2 aOwn; // how far back it scatters, how late it appears
+    attribute vec3 aDot; // place (from the eye) and radius
+    attribute vec3 aFrom; // the same, of the dot it splits off from
+    attribute vec4 aColor; // and what it is: 0 a dot of the portrait, 0.5 one that splits, 1 one that it splits into
+    attribute vec2 aOwn; // how far back it scatters, how late it is
     uniform vec2 uSize, uMiddle;
     uniform vec4 uCamera; // place, how deep in, and how deep in a moment ago
     uniform vec4 uCursor; // place, reach, strength
-    uniform vec3 uScene; // lens, how scattered, how much has appeared
+    uniform vec4 uScene; // how much has appeared, how far they've split, how far the flight is, how deep in it starts
+    uniform float uLens;
     uniform vec2 uPixel; // size of a screen pixel, and how far the cursor pushes
     varying vec2 vAt;
     varying vec4 vShape;
-    vec3 seen(float camera) {
-      float away = aOwn.x * uScene.y - camera;
+    varying vec3 vColor;
+    vec3 seen(vec3 spot, float back, float camera) {
+      float away = back - camera;
       if (away < 0.7) return vec3(0.0, 0.0, -1.0);
-      float k = uScene.x / away;
-      return vec3(uMiddle + (aDot.xy - uCamera.xy) * k, aDot.z * (1.0 - uScene.y * 0.4) * k);
+      float k = uLens / away;
+      return vec3(uMiddle + (spot.xy - uCamera.xy) * k, spot.z * k);
     }
     void main() {
-      vec3 head = seen(uCamera.z);
-      vec3 tail = seen(uCamera.w);
-      float light = smoothstep(0.0, 1.0, uScene.z * 1.3 - aOwn.y);
+      vColor = aColor.rgb;
+      bool fine = aColor.a > 0.7;
+      float flight = uScene.z, back = 0.0, light = uScene.x * 1.3 - aOwn.y;
+      vec3 spot = aDot;
+      if (fine) { // they split from the eye outwards, and shrink sooner than they part, so it never gets lighter
+        float t = smoothstep(0.0, 1.0, uScene.y * 1.6 - length(aDot.xy) * 0.019);
+        spot = vec3(mix(aFrom.xy, aDot.xy, t), mix(aDot.z, aFrom.z, pow(1.0 - t, 2.6)));
+      }
+      if (flight > 0.0) {
+        back = aOwn.x;
+        // The fine dots scatter along your line of sight, so the eye is whole until you move. The others, off the
+        // screen by now, come up in the dark behind it
+        if (fine) { spot *= 1.0 - back / uScene.w; spot.z *= 1.0 - flight * 0.5; light = 1.0; }
+        else { spot.z *= 0.6; light = flight * 4.0 - aOwn.y * 3.0; }
+      } else if (fine ? uScene.y <= 0.0 : aColor.a > 0.3 && uScene.y > 0.0) light = -1.0;
+      if (light <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      light = smoothstep(0.0, 1.0, light);
+      vec3 head = seen(spot, back, uCamera.z);
+      vec3 tail = seen(spot, back, uCamera.w);
       head.z *= 0.5 + 0.5 * light;
       vec2 from = head.xy - uCursor.xy;
       float far = length(from);
@@ -2389,10 +2365,11 @@
     precision highp float;
     varying vec2 vAt;
     varying vec4 vShape;
+    varying vec3 vColor;
     void main() {
       float t = vShape.x > 0.0 ? clamp(-vAt.x / vShape.x, 0.0, 1.0) : 0.0;
       float off = length(vAt + vec2(t * vShape.x, 0.0)) - vShape.y * (1.0 - t);
-      gl_FragColor = vec4(clamp(0.5 - off / vShape.z, 0.0, 1.0) * vShape.w);
+      gl_FragColor = vec4(vColor, 1.0) * clamp(0.5 - off / vShape.z, 0.0, 1.0) * vShape.w;
     }`;
   // The pink dot
   const EYE_PINK_VERTEX = `
@@ -2406,6 +2383,52 @@
       gl_FragColor = vec4(uColor, 1.0) * clamp(0.5 + uDisc.z - length(gl_FragCoord.xy - uDisc.xy), 0.0, 1.0);
     }`;
 
+  /** The portrait's dots (about-map.js). Places are counted from the eye; `from` is the dot a fine one splits off from. */
+  function readPortrait(map) {
+    const bytes = (text) => {
+      const raw = atob(text), out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    };
+    const colors = map.colors.split(" ").map((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+    const white = [255, 255, 255];
+    const grids = [];
+    map.layers.forEach((layer) => {
+      const tints = layer.tints && bytes(layer.tints);
+      let n = 0;
+      const dots = []; // with gaps where there are none
+      bytes(layer.dots).forEach((size, i) => {
+        if (!size) return;
+        dots[i] = {
+          x: layer.from[0] + ((i % layer.columns) + 0.5) / layer.per - map.eye[0],
+          y: layer.from[1] + (Math.floor(i / layer.columns) + 0.5) / layer.per - map.eye[1],
+          r: size / 510 / layer.per,
+          color: tints ? colors[tints[n++]] : white,
+          fine: Boolean(layer.near),
+          from: null,
+          splits: false,
+        };
+      });
+      grids.push({ ...layer, dots });
+    });
+    const coarse = grids.filter((grid) => !grid.near).reverse(); // the duck stands in front
+    const under = (x, y) => {
+      for (const { from, per, columns, rows, dots } of coarse) {
+        const column = Math.floor((x + map.eye[0] - from[0]) * per), row = Math.floor((y + map.eye[1] - from[1]) * per);
+        const dot = column >= 0 && row >= 0 && column < columns && row < rows && dots[row * columns + column];
+        if (dot) return dot;
+      }
+      return null;
+    };
+    const all = grids.flatMap((grid) => grid.dots.filter(Boolean));
+    all.forEach((dot) => {
+      if (!dot.fine) return;
+      dot.from = under(dot.x, dot.y);
+      if (dot.from) dot.from.splits = true;
+    });
+    return all;
+  }
+
   function setupDotPortrait() {
     const scene = document.querySelector("[data-eye-scene]");
     const stage = scene.querySelector(".eye-stage");
@@ -2416,12 +2439,9 @@
     const map = SITE.about && SITE.about.map;
     if (!map) { wrap.remove(); scene.classList.add("is-still"); return; }
 
-    const [midX, midY] = EYE.middle;
-    const dots = [];
-    Uint8Array.from(atob(map.dots), (ch) => ch.charCodeAt(0)).forEach((size, i) => {
-      if (size) dots.push({ x: (i % map.width) + 0.5 - midX, y: Math.floor(i / map.width) + 0.5 - midY, r: size / 510 });
-    });
-    const eye = { x: map.eye[0] - midX, y: map.eye[1] - midY };
+    const dots = readPortrait(map);
+    const coarse = dots.filter((d) => !d.fine);
+    const middle = { x: map.middle[0] - map.eye[0], y: map.middle[1] - map.eye[1] }; // of the portrait, from the eye
     const pixels = (w, h) => Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(EYE.maxPixels / (w * h)));
 
     // The flight is motion you scroll through, so visitors who asked for less motion (and browsers without WebGL) get
@@ -2436,15 +2456,13 @@
         canvas.width = Math.round(w * scale);
         canvas.height = Math.round(h * scale);
         const ctx = canvas.getContext("2d");
-        const cell = Math.min(canvas.width / EYE.view[0], canvas.height / EYE.view[1]);
-        ctx.fillStyle = "#fff";
-        ctx.beginPath();
-        dots.forEach((d) => {
-          const x = canvas.width / 2 + d.x * cell, y = canvas.height / 2 + d.y * cell;
-          ctx.moveTo(x + d.r * cell, y);
-          ctx.arc(x, y, d.r * cell, 0, Math.PI * 2);
+        const cell = Math.min(canvas.width / map.view[0], canvas.height / map.view[1]);
+        coarse.forEach((d) => {
+          ctx.fillStyle = `rgb(${d.color})`;
+          ctx.beginPath();
+          ctx.arc(canvas.width / 2 + (d.x - middle.x) * cell, canvas.height / 2 + (d.y - middle.y) * cell, d.r * cell, 0, Math.PI * 2);
+          ctx.fill();
         });
-        ctx.fill();
       };
       draw();
       window.addEventListener("resize", draw);
@@ -2453,11 +2471,30 @@
 
     const pink = getComputedStyle(stop).color.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255);
     const corners = [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]];
-    const data = new Float32Array(dots.flatMap((d) => {
-      const back = Math.random() ** 1.4 * EYE.deep;
-      const late = Math.random() * 0.3;
-      return corners.flatMap((corner) => [...corner, d.x, d.y, d.r, back, late]);
-    }));
+    // Six corners for each dot, 40 bytes a corner: the corner, the dot, the one it splits off from, colour, its own numbers
+    const data = new ArrayBuffer(dots.length * 240);
+    const floats = new Float32Array(data), small = new Uint8Array(data);
+    dots.forEach((d, i) => {
+      const at = i * 60, byte = at * 4;
+      floats[at + 1] = d.x;
+      floats[at + 2] = d.y;
+      floats[at + 3] = d.r;
+      floats[at + 4] = (d.from || d).x;
+      floats[at + 5] = (d.from || d).y;
+      floats[at + 6] = d.from ? d.from.r : 0;
+      for (let c = 0; c < 3; c++) small[byte + 28 + c] = d.color[c];
+      small[byte + 31] = d.fine ? 255 : d.splits ? 128 : 0;
+      floats[at + 8] = Math.random() ** 1.4 * (d.fine ? 0.7 : 1) * EYE.deep;
+      floats[at + 9] = Math.random() * 0.3;
+      // The other corners are the same but for the corner itself
+      small.copyWithin(byte + 40, byte, byte + 40);
+      small.copyWithin(byte + 80, byte, byte + 80);
+      small.copyWithin(byte + 160, byte, byte + 80);
+      for (let c = 0; c < 6; c++) {
+        small[byte + c * 40] = corners[c][0];
+        small[byte + c * 40 + 1] = corners[c][1];
+      }
+    });
     let face, disc;
     const build = () => {
       const program = (vertex, fragment) => {
@@ -2481,10 +2518,11 @@
       disc = program(EYE_PINK_VERTEX, EYE_PINK_FRAGMENT);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      [["aCorner", 2, 0], ["aDot", 3, 2], ["aOwn", 2, 5]].forEach(([name, size, offset]) => {
+      const byte = gl.UNSIGNED_BYTE;
+      [["aCorner", 2, byte, 0], ["aDot", 3, gl.FLOAT, 4], ["aFrom", 3, gl.FLOAT, 16], ["aColor", 4, byte, 28], ["aOwn", 2, gl.FLOAT, 32]].forEach(([name, size, type, offset]) => {
         const at = gl.getAttribLocation(face.p, name);
         gl.enableVertexAttribArray(at);
-        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 28, offset * 4);
+        gl.vertexAttribPointer(at, size, type, name === "aColor", 40, offset);
       });
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -2567,15 +2605,19 @@
         return;
       }
 
-      const cell = Math.min(W / EYE.view[0], (H - navGap) / EYE.view[1]);
+      const cell = Math.min(W / map.view[0], (H - navGap) / map.view[1]);
       const lens = EYE.lens * cell;
-      const burst = smoothstep(part(EYE.burst));
+      const zoom = smoothstep(part(EYE.zoom));
       const fly = part(EYE.fly);
-      const toEye = smoothstep(clamp01(burst * 1.25));
-      const faceSize = EYE.small ** (1 - smoothstep(closer)); // it comes closer by the same share with each bit of scroll
-      const deep = -EYE.lens / faceSize + (EYE.deep + EYE.lens) * (0.7 * fly + 0.3 * (1 - (1 - fly) ** 1.6));
-      const camera = [eye.x * toEye, eye.y * toEye, deep, deep - (fly ? EYE.trail * Math.sin(Math.PI * Math.min(1, fly * 1.15)) : 0)];
-      const strength = 1 - clamp01(burst * 6); // the cursor lets go as the face comes apart
+      // It comes closer by the same share with each bit of scroll
+      const big = EYE.small ** (1 - smoothstep(closer)) * EYE.closeUp ** zoom;
+      const split = clamp01(Math.log(big / EYE.split[0]) / Math.log(EYE.split[1] / EYE.split[0]));
+      const start = -EYE.lens / big;
+      const deep = start + (EYE.deep - start) * (0.7 * fly + 0.3 * (1 - (1 - fly) ** 1.6));
+      // The eye glides to the middle of the screen while it grows
+      const aside = (1 - zoom) / EYE.closeUp ** zoom;
+      const camera = [middle.x * aside, middle.y * aside, deep, deep - (fly ? EYE.trail * Math.sin(Math.PI * Math.min(1, fly * 1.15)) : 0)];
+      const strength = 1 - clamp01(fly * 6); // the cursor lets go as you fly in
       cursor.k += ((cursor.on ? strength : 0) - cursor.k) * 0.18;
       const settled = Math.abs((cursor.on ? strength : 0) - cursor.k) < 0.01;
       gl.useProgram(face.p);
@@ -2583,14 +2625,15 @@
       gl.uniform2f(face.at.uMiddle, cx, cy);
       gl.uniform4f(face.at.uCamera, ...camera);
       gl.uniform4f(face.at.uCursor, cursor.x, cursor.y, DOT_PUSH_RADIUS * grow, cursor.k);
-      gl.uniform3f(face.at.uScene, lens, burst, shown);
+      gl.uniform4f(face.at.uScene, shown, split, fly, start);
+      gl.uniform1f(face.at.uLens, lens);
       gl.uniform2f(face.at.uPixel, 1 / scale, DOT_PUSH * grow);
-      gl.drawArrays(gl.TRIANGLES, 0, dots.length * 6);
+      gl.drawArrays(gl.TRIANGLES, 0, (split > 0 ? dots.length : coarse.length) * 6); // the fine ones come last
 
       // The last dot waits at the far end, where the eye was, and fills the screen
       const k = lens / Math.max(EYE.deep - deep, 0.01);
       const r = Math.min(reach * 2, EYE.dot * k * smoothstep(clamp01((fly - EYE.last[0]) / (EYE.last[1] - EYE.last[0]))));
-      if (r > 0.1) pinkDot(cx + (eye.x - camera[0]) * k, cy + (eye.y - camera[1]) * k, r);
+      if (r > 0.1) pinkDot(cx - camera[0] * k, cy - camera[1] * k, r);
       if (!settled) kick();
     };
     const kick = () => { if (!frame) frame = requestAnimationFrame(draw); };
@@ -3101,33 +3144,24 @@
   /* ---------- Project detail sheet ---------- */
   const SHEET_COLORS = ["#0088cc", "#ffade4", "#25a750", "#fff570", "#ab6349", "#ffa970"];
 
-  /** Screenshots that scroll sideways, or the dotted initial when a project has none. `poster` hangs in front of them. */
-  function projectMedia(p, poster) {
+  /** The project's logo: bare on a page in its own colours (`picture`), else as an app icon. Without one, its dotted initial. */
+  function projectMedia(index, picture) {
     const media = el("div", "ps-media");
-    const shots = (p.gallery || []).filter((shot) => !poster || shot.kind !== "icon"); // the poster already shows the logo
-    if (!shots.length && !poster) {
-      const letter = el("span", "ps-initial", p.name[0]);
-      letter.setAttribute("aria-hidden", "true");
-      media.appendChild(letter);
-      return media;
-    }
-    const gallery = el("div", "ps-gallery");
-    if (shots.length) {
-      gallery.tabIndex = 0;
-      gallery.setAttribute("aria-label", `${p.name} screenshots, scroll sideways`);
-    }
-    if (poster) gallery.appendChild(poster);
-    shots.forEach((shot, i) => {
-      const f = framedShot(shot, `${p.name} screenshot ${i + 1}`);
-      if (shot.wide) f.classList.add("frame-wide");
-      gallery.appendChild(f);
-    });
-    media.appendChild(gallery);
+    media.setAttribute("aria-hidden", "true");
+    const p = SITE.projects[index];
+    const { bg, art } = ART.icon(p, index);
+    if (picture) media.appendChild(picture);
+    else if (art) {
+      const icon = el("div", "ps-icon");
+      icon.style.background = bg;
+      icon.innerHTML = `<svg viewBox="0 0 100 100">${art}</svg>`;
+      media.appendChild(icon);
+    } else media.appendChild(el("span", "ps-initial", p.name[0]));
     return media;
   }
 
   /** Fill the sheet with one project's details; returns the parts to stagger in. */
-  function renderProjectBody(body, index, poster) {
+  function renderProjectBody(body, index, picture) {
     const p = SITE.projects[index];
     const total = String(SITE.projects.length).padStart(2, "0");
     body.replaceChildren();
@@ -3167,12 +3201,13 @@
     nextBtn.dataset.nextProject = String(next);
     foot.appendChild(nextBtn);
 
-    const media = projectMedia(p, poster);
+    const media = projectMedia(index, picture);
     body.append(top, info, media, foot);
     return [...parts, stack, media, foot];
   }
 
-  /* ---------- Hero posters open into their project: the poster flies onto the page while its colour floods the window ---------- */
+  /* ---------- Hero posters open into their project: the poster flies onto the page while its colour floods the window,
+     and on the way its paper and words fade, until only the logo is left ---------- */
   const POSTER_OPEN_S = 0.95;
   const POSTER_CLOSE_S = 0.75;
   /** Sets off at once and settles slowly, like a spring that never overshoots. */
@@ -3181,7 +3216,7 @@
   /**
    * The poster on its way between the wall (p = 0) and the page (p = 1). It is a copy, so the real two only have to hide.
    * @param {HTMLElement} btn the poster on the wall
-   * @param {HTMLElement} picture the same poster on the page
+   * @param {HTMLElement} picture the same poster on the page, where only its logo shows
    */
   function posterFlight(layer, sheet, btn, picture) {
     const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
@@ -3195,8 +3230,7 @@
     const [x, y] = middle(drawing.getBoundingClientRect());
     const page = sheet.getBoundingClientRect();
     const box = picture.getBoundingClientRect();
-    const slid = picture.parentElement.scrollLeft; // the pictures may have been scrolled: it flies from its own place
-    const [toX, toY] = [middle(box)[0] + slid, middle(box)[1]];
+    const [toX, toY] = middle(box);
     const size = w / picture.offsetWidth;
     const lean = Math.max(-0.11, Math.min(0.11, ((toX - x) / innerWidth) * 0.22));
     // The colour starts out just inside the poster's edges, so it stays behind a turned one
@@ -3211,6 +3245,7 @@
     const home = layer.getBoundingClientRect();
     Object.assign(flyer.style, { width: `${picture.offsetWidth}px`, height: `${picture.offsetHeight}px`, left: `${toX - picture.offsetWidth / 2 - home.left}px`, top: `${toY - picture.offsetHeight / 2 - home.top}px` });
     layer.appendChild(flyer);
+    const paper = flyer.querySelector(".ps-paper");
     // The colour is a plain sheet of its own that only moves and scales, which even slow phones can do smoothly
     const flood = el("div", "ps-flood");
     layer.prepend(flood);
@@ -3220,8 +3255,7 @@
 
     const flight = {
       p: 0,
-      flyer,
-      slid,
+      bare: false, // without its paper all the way
       /** When the colour, on its way out, has come near these sides of the page (seconds). */
       reaches(...sides) {
         let t = 0.2;
@@ -3231,6 +3265,7 @@
       place() {
         const q = 1 - flight.p;
         flyer.style.transform = `translate3d(${((x - toX) * q).toFixed(2)}px,${((y - toY) * q).toFixed(2)}px,0) rotate(${(turn * q + lean * Math.sin(Math.PI * flight.p)).toFixed(4)}rad) scale(${(1 + (size - 1) * q).toFixed(4)})`;
+        paper.style.opacity = flight.bare ? 0 : Math.min(1, q * 1.6).toFixed(3);
         flood.style.transform = `translate3d(${(gap.left * q).toFixed(2)}px,${(gap.top * q).toFixed(2)}px,0) scale(${(1 + (inW / page.width - 1) * q).toFixed(4)},${(1 + (inH / page.height - 1) * q).toFixed(4)})`;
         others.forEach(({ li, side }) => { li.style.translate = `${(side * innerWidth * 0.14 * flight.p).toFixed(1)}px`; });
       },
@@ -3251,30 +3286,27 @@
   function posterOpen(layer, sheet, flight, parts, done) {
     const words = splitHeadlineWords(sheet.querySelector("h2"));
     const closeBtn = sheet.querySelector(".close-btn");
-    const shots = sheet.querySelectorAll(".ps-gallery > .frame");
     gsap.killTweensOf([layer, closeBtn]);
     const left = flight.reaches("left");
     flight.place();
-    const show = gsap.timeline()
+    return gsap.timeline()
       .to(flight, { p: 1, duration: POSTER_OPEN_S, ease: settle, onUpdate: flight.place, onComplete: done }, 0)
       .fromTo(sheet.querySelector(".ps-top"), { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, flight.reaches("left", "top"))
       .fromTo(words, { yPercent: 120, rotate: 10, opacity: 0 }, { yPercent: 0, rotate: 0, opacity: 1, duration: 0.6, stagger: 0.08, ease: "back.out(1.8)" }, left)
       .fromTo(parts.filter((part) => !part.matches(".ps-media")), { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.06, ease: "power3.out" }, left + 0.1)
       .fromTo(closeBtn, { scale: 0, rotate: -180 }, { scale: 1, rotate: 0, duration: 0.6, ease: "back.out(2.2)" }, flight.reaches("right", "top"))
       .fromTo(layer, { "--veil": 0 }, { "--veil": 1, duration: 0.2, ease: "none" }, POSTER_OPEN_S - 0.25);
-    if (shots.length) show.fromTo(shots, { x: 90, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, stagger: 0.07, ease: "power3.out" }, flight.reaches("right"));
-    return show;
   }
 
   /** @param {boolean} same the wall has this very poster (it may not, after Next project) */
   function posterClose(layer, sheet, flight, same, done) {
+    flight.bare = !same;
     flight.place();
     const fold = gsap.timeline({ onComplete: done })
       .to(layer, { "--veil": 0, duration: 0.1, ease: "none" }, 0)
       .to(sheet.querySelector(".ps-body"), { opacity: 0, duration: 0.12, ease: "power1.out" }, 0)
       .to(sheet.querySelector(".close-btn"), { scale: 0, rotate: -90, duration: 0.12, ease: "power1.in" }, 0)
       .to(flight, { p: 0, duration: POSTER_CLOSE_S, ease: settle, onUpdate: flight.place }, 0.06);
-    if (flight.slid > 4) fold.fromTo(flight.flyer, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none" }, 0);
     if (!same) fold.to(layer, { opacity: 0, duration: 0.25, ease: "none" });
     return fold;
   }
@@ -3289,7 +3321,7 @@
     const animate = hasGsap && !reduceMotion;
     let opener = null;
     let closing = false;
-    // Opened from the wall of posters: the page wears the poster's colours, fills the window, and has the poster itself
+    // Opened from the wall of posters: the page wears the poster's colours and fills the window
     let fromWall = false;
     let current = 0;
     let flight = null; // the poster in the air
@@ -3306,7 +3338,10 @@
       sheet.style.setProperty("--title", look.ink);
       sheet.style.setProperty("--line", look.ink2 || look.ink);
       const picture = el("div", "ps-poster");
-      picture.appendChild(posterDrawing(index));
+      picture.style.setProperty("--middle", look.middle);
+      const paper = posterDrawing(index, "paper");
+      paper.classList.add("ps-paper");
+      picture.append(paper, posterDrawing(index, "logo"));
       return renderProjectBody(body, index, picture);
     };
     const takeOff = () => posterFlight(layer, sheet, opener, body.querySelector(".ps-poster"));
@@ -3966,7 +4001,7 @@
       window.removeEventListener("pointerdown", skip);
       window.removeEventListener("keydown", skip);
       window.removeEventListener("resize", resized);
-      waveName(); // shows that the name can move
+      rollName(); // shows that the letters can move
       heroIsBuilt();
     };
     window.addEventListener("pointerdown", skip);
@@ -4392,7 +4427,7 @@
   if (draft) document.body.append(el("p", "draft-note", "Preview, not published"));
   renderPosters();
   setupHero();
-  setupNameStretch();
+  setupNameRoll();
   setupPosterExit();
   renderWork();
   renderMarquees();
